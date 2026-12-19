@@ -1,0 +1,58 @@
+# Farbenfieber
+
+Das bunte Ablegespiel für Familie und Freunde: 2 bis 6 Spieler online (WLAN oder Mobilfunk) oder allein gegen 1 bis 5 Bots.
+Läuft als Web-App (PWA) auf iPhone (ab XS, iOS 16+) und Android, ohne App Store.
+
+## 1. Einmalig: App ins Netz stellen (GitHub Pages)
+
+1. Im Repo **Settings → Pages**: bei *Source* „**GitHub Actions**“ wählen.
+2. GitHub Pages für private Repos gibt es nur mit GitHub Pro. Ohne Pro: **Settings → General → Danger Zone → Change visibility → Public**.
+   Das ist unkritisch: Im App-Repo liegen keine Namen, Ergebnisse oder Passwörter. Die Ergebnisse liegen im separaten,
+   privaten Repo `farbenfieber-ergebnisse`.
+3. Unter **Actions** den Lauf „Tests und Veröffentlichung“ starten (*Run workflow*) oder einfach etwas pushen.
+   Danach ist die App erreichbar unter **https://alexander10091973.github.io/farbenfieber/**
+
+## 2. Auf dem Handy installieren
+
+- **iPhone:** Link in **Safari** öffnen → Teilen-Symbol → „**Zum Home-Bildschirm**“.
+- **Android:** Link in **Chrome** öffnen → Menü ⋮ → „**App installieren**“ bzw. „Zum Startbildschirm hinzufügen“.
+
+Updates kommen automatisch beim nächsten Öffnen mit Internet.
+
+## 3. Spielen
+
+- **Allein gegen Bots:** 1–5 Bots, Stärke je Bot *leicht / mittel / schwer*.
+- **Spiel eröffnen:** Du bekommst einen 5-stelligen Raumcode und einen Link zum Teilen (WhatsApp usw.). Du kannst Bots dazunehmen (max. 6 Plätze).
+- **Spiel beitreten:** Link antippen oder Code eingeben.
+- Das Handy, das das Spiel eröffnet, ist der „Tisch“: Es muss während des Spiels offen bleiben (Bildschirm bleibt an).
+  Wer kurz Funkloch hat, wird automatisch wieder verbunden. Ist jemand über 30 s weg und dran, spielt ein Bot für ihn einen Zug.
+
+Verbindung: direkt von Handy zu Handy (WebRTC), vermittelt über den kostenlosen PeerJS-Server. In seltenen Mobilfunknetzen
+klappt die direkte Verbindung nicht; dann hilft ein TURN-Server, den man unter *Einstellungen → Verbindung* als JSON eintragen kann,
+z. B. `[{"urls":"turn:example.com:3478","username":"…","credential":"…"}]`.
+
+## 4. Ergebnisse zentral in GitHub speichern
+
+Jedes Gerät speichert Ergebnisse lokal. Zusätzlich lädt das Gerät, das ein Spiel eröffnet (bzw. das Solo-Spiel spielt),
+das Ergebnis in das private Repo **`Alexander10091973/farbenfieber-ergebnisse`** hoch, Datei `results/JJJJ-MM.json`.
+
+Einrichten (nur auf deinem Handy nötig, oder auf jedem, das hochladen soll):
+1. https://github.com/settings/personal-access-tokens/new öffnen (*Fine-grained token*).
+2. *Repository access*: „Only select repositories“ → `farbenfieber-ergebnisse`.
+3. *Permissions → Repository permissions → Contents*: **Read and write**. Ablaufdatum nach Wunsch.
+4. Token kopieren, in der App unter **Einstellungen → GitHub-Token** einfügen, „Verbindung testen“.
+
+Der Token bleibt nur auf dem Gerät gespeichert. Ohne Netz werden Ergebnisse gesammelt und später nachgeladen.
+Die **Bestenliste** zeigt die lokalen Ergebnisse und (mit Token) die zentralen aus GitHub.
+
+## Regeln (kurz)
+
+Gleiche Farbe oder gleiches Symbol ablegen. ⊘ Aussetzen, ⇄ Richtungswechsel, +2 (nächster zieht 2 und setzt aus),
+Farbwahl, +4 Farbwahl. Wer nicht kann, zieht eine Karte und darf sie sofort legen, wenn sie passt.
+Wer seine vorletzte Karte ablegt, drückt vorher „**Letzte Karte!**“, sonst gibt es 2 Strafkarten. Wer zuerst keine Karten mehr hat, gewinnt
+und bekommt die Punkte der anderen Handkarten (Zahl = Wert, Aktionskarte 20, Farbwahl 50).
+
+## Entwicklung
+
+Kein Build-Schritt, reines HTML/CSS/JS. Lokal starten: `python3 -m http.server` und http://localhost:8000 öffnen.
+Tests: `node --test tests/*.test.mjs`. Aufbau siehe `docs/SPEC.md`.

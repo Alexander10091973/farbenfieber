@@ -1,0 +1,17 @@
+{
+  "name": "Farbenfieber",
+  "short_name": "Farbenfieber",
+  "description": "Das bunte Ablegespiel – allein gegen Bots oder online mit Freunden und Familie.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#141826",
+  "theme_color": "#141826",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

@@ -572,7 +572,11 @@ function hostStart() {
 
 async function shareRoom() {
   if (!host?.code) return;
-  const url = `${location.origin}${location.pathname}?raum=${host.code}`;
+  // In der Android-App ist die eigene Adresse intern: dann den öffentlichen Web-Link teilen
+  const base = location.hostname === 'appassets.androidplatform.net'
+    ? 'https://alexander10091973.github.io/farbenfieber/'
+    : `${location.origin}${location.pathname}`;
+  const url = `${base}?raum=${host.code}`;
   const text = `Spiel Farbenfieber mit mir! Raumcode: ${host.code}`;
   if (navigator.share) {
     try { await navigator.share({ title: 'Farbenfieber', text, url }); return; } catch (e) {

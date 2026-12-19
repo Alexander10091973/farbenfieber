@@ -12,6 +12,14 @@ Läuft als Web-App (PWA) auf iPhone (ab XS, iOS 16+) und Android, ohne App Store
 3. Unter **Actions** den Lauf „Tests und Veröffentlichung“ starten (*Run workflow*) oder einfach etwas pushen.
    Danach ist die App erreichbar unter **https://alexander10091973.github.io/farbenfieber/**
 
+## Android-App (APK) statt Web-App
+
+Direkter Download: [downloads/Farbenfieber.apk](downloads/Farbenfieber.apk) (im Repo auf die Datei tippen → „Download“/„View raw“).
+Auf dem Android-Handy öffnen und installieren. Beim ersten Mal fragt Android, ob der Browser bzw. die Dateien-App
+„unbekannte Apps installieren“ darf: erlauben. Die APK enthält die komplette App und braucht kein GitHub Pages.
+Neu bauen: `android/build.sh` (Pakete stehen im Skript). Für Updates muss immer derselbe Signierschlüssel benutzt werden,
+sonst lässt sich die neue Version nicht über die alte installieren.
+
 ## 2. Auf dem Handy installieren
 
 - **iPhone:** Link in **Safari** öffnen → Teilen-Symbol → „**Zum Home-Bildschirm**“.

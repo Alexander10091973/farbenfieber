@@ -1,5 +1,7 @@
 // Farbenfieber – Ergebnisse lokal (localStorage) und zentral im GitHub-Repo (Contents API).
 // Keine DOM-Zugriffe; in Node testbar (localStorage/fetch werden über globalThis gelesen).
+// Meldungen: `message` ist deutscher Klartext, `code` (+ `params`) der i18n-Schlüssel 'err.<code>' für die Oberfläche.
+import { detectLang } from './i18n.js';
 
 const SETTINGS_KEY = 'ff.settings';
 const RESULTS_KEY = 'ff.results';
@@ -65,6 +67,7 @@ function defaultSettings() {
     githubRepo: DEFAULT_REPO,
     iceServersJson: '',
     sound: true,
+    lang: detectLang(globalThis.navigator && globalThis.navigator.language),
   };
 }
 
@@ -137,10 +140,12 @@ export function base64ToUtf8(b64) {
 
 // ---------- GitHub ----------
 class GitHubError extends Error {
-  constructor(message, status) {
+  constructor(message, status, code = 'gh.error', params = undefined) {
     super(message);
     this.name = 'GitHubError';
     this.status = status;
+    this.code = code;
+    if (params) this.params = params;
   }
 }
 
@@ -157,7 +162,7 @@ function dayOf(result) {
 
 function repoOf(settings) {
   const repo = String(settings.githubRepo || DEFAULT_REPO).trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, '');
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new GitHubError('Repo-Angabe ungültig (Format: besitzer/repo)', 0);
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new GitHubError('Repo-Angabe ungültig (Format: besitzer/repo)', 0, 'gh.repoInvalid');
   return repo;
 }
 
@@ -170,24 +175,24 @@ function headers(token, accept = 'application/vnd.github+json', json = false) {
 
 async function ghFetch(url, opts) {
   const f = globalThis.fetch;
-  if (typeof f !== 'function') throw new GitHubError('Keine Verbindung zu GitHub (fetch fehlt)', 0);
+  if (typeof f !== 'function') throw new GitHubError('Keine Verbindung zu GitHub (fetch fehlt)', 0, 'gh.offline');
   try {
     return await f(url, { cache: 'no-store', ...opts });
   } catch (e) {
-    throw new GitHubError('Keine Verbindung zu GitHub', 0);
+    throw new GitHubError('Keine Verbindung zu GitHub', 0, 'gh.offline');
   }
 }
 
 async function errorFor(res, ctx = '') {
   let detail = '';
   try { detail = (await res.json()).message || ''; } catch { /* ignorieren */ }
-  if (res.status === 401) return new GitHubError('Token ungültig', 401);
+  if (res.status === 401) return new GitHubError('Token ungültig', 401, 'gh.tokenInvalid');
   if (res.status === 403) {
-    if (/rate limit/i.test(detail)) return new GitHubError('GitHub-Limit erreicht, bitte später erneut versuchen', 403);
-    return new GitHubError('Keine Berechtigung (Token braucht Schreibrecht „Contents“ für das Repo)', 403);
+    if (/rate limit/i.test(detail)) return new GitHubError('GitHub-Limit erreicht, bitte später erneut versuchen', 403, 'gh.rateLimit');
+    return new GitHubError('Keine Berechtigung (Token braucht Schreibrecht „Contents“ für das Repo)', 403, 'gh.noPermission');
   }
-  if (res.status === 404) return new GitHubError('Repo nicht gefunden', 404);
-  return new GitHubError(`GitHub-Fehler ${res.status}${ctx ? ' bei ' + ctx : ''}${detail ? ': ' + detail : ''}`, res.status);
+  if (res.status === 404) return new GitHubError('Repo nicht gefunden', 404, 'gh.repoNotFound');
+  return new GitHubError(`GitHub-Fehler ${res.status}${ctx ? ' bei ' + ctx : ''}${detail ? ': ' + detail : ''}`, res.status, 'gh.error', { status: res.status, detail: detail ? ': ' + detail : '' });
 }
 
 function contentsUrl(repo, path) {
@@ -267,9 +272,9 @@ function groupByMonth(results) {
  */
 export async function uploadResult(result) {
   const s = getSettings();
-  if (!result) return { ok: false, skipped: true, message: 'Kein Ergebnis' };
+  if (!result) return { ok: false, skipped: true, code: 'gh.noResult', message: 'Kein Ergebnis' };
   if (!result.id) result.id = makeId();
-  if (!s.githubToken) return { ok: false, skipped: true, message: 'Kein GitHub-Token – nur lokal gespeichert' };
+  if (!s.githubToken) return { ok: false, skipped: true, code: 'gh.noTokenLocal', message: 'Kein GitHub-Token – nur lokal gespeichert' };
   try {
     const repo = repoOf(s);
     await putMonth(repo, s.githubToken, monthOf(result), [result]);
@@ -279,10 +284,10 @@ export async function uploadResult(result) {
     if (getPending().length) {
       try { await flushPending(); } catch { /* egal */ }
     }
-    return { ok: true, message: 'Ergebnis bei GitHub gespeichert' };
+    return { ok: true, code: 'gh.saved', message: 'Ergebnis bei GitHub gespeichert' };
   } catch (e) {
     addPending([result]);
-    return { ok: false, queued: true, message: (e && e.message) || 'Upload fehlgeschlagen', status: e && e.status };
+    return { ok: false, queued: true, code: (e && e.code) || 'gh.uploadFailed', params: e && e.params, message: (e && e.message) || 'Upload fehlgeschlagen', status: e && e.status };
   }
 }
 
@@ -364,22 +369,23 @@ export async function fetchRemoteResults() {
 export async function testGithubConnection(overrides) {
   const s = { ...getSettings(), ...(overrides || {}) };
   const token = String(s.githubToken || '').trim();
-  if (!token) return { ok: false, message: 'Kein Token eingetragen' };
+  if (!token) return { ok: false, code: 'gh.noToken', message: 'Kein Token eingetragen' };
   let repo;
-  try { repo = repoOf(s); } catch (e) { return { ok: false, message: e.message }; }
+  try { repo = repoOf(s); } catch (e) { return { ok: false, code: e.code, message: e.message }; }
   try {
     const res = await ghFetch(`${API}/repos/${repo}`, { method: 'GET', headers: headers(token) });
     if (!res.ok) {
       const e = await errorFor(res, 'Test');
-      return { ok: false, message: e.message };
+      return { ok: false, code: e.code, ...(e.params ? { params: e.params } : {}), message: e.message };
     }
     const data = await res.json();
     if (data && data.permissions && data.permissions.push === false) {
-      return { ok: false, message: 'Keine Berechtigung (Token darf nicht schreiben)' };
+      return { ok: false, code: 'gh.noWrite', message: 'Keine Berechtigung (Token darf nicht schreiben)' };
     }
-    return { ok: true, message: `Verbindung OK: ${data && data.full_name ? data.full_name : repo}` };
+    const name = data && data.full_name ? data.full_name : repo;
+    return { ok: true, code: 'gh.ok', params: { repo: name }, message: `Verbindung OK: ${name}` };
   } catch (e) {
-    return { ok: false, message: (e && e.message) || 'Keine Verbindung zu GitHub' };
+    return { ok: false, code: (e && e.code) || 'gh.offline', message: (e && e.message) || 'Keine Verbindung zu GitHub' };
   }
 }
 

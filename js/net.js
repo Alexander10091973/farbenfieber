@@ -76,9 +76,12 @@ const PEER_ERROR_TEXT = {
   'socket-closed': 'Verbindung zum Vermittlungsserver getrennt',
   'ssl-unavailable': 'Sichere Verbindung nicht verfügbar',
   webrtc: 'WebRTC-Fehler',
+  timeout: 'Zeitüberschreitung beim Verbinden',
+  'signal-timeout': 'Zeitüberschreitung beim Vermittlungsserver',
   disconnected: 'Vom Vermittlungsserver getrennt',
 };
 
+// code wird von der Oberfläche übersetzt (i18n 'err.<code>'); message bleibt deutscher Klartext.
 function netError(code, fallback) {
   const err = new Error(PEER_ERROR_TEXT[code] || fallback || 'Netzwerkfehler');
   err.code = code || 'unknown';
@@ -118,7 +121,7 @@ function openHostPeer(P, code, iceServers) {
       if (settled) return;
       settled = true;
       try { peer.destroy(); } catch { /* */ }
-      reject(netError('network', 'Zeitüberschreitung beim Vermittlungsserver'));
+      reject(netError('signal-timeout', 'Zeitüberschreitung beim Vermittlungsserver'));
     }, OPEN_TIMEOUT_MS + 5000);
     peer.on('open', () => {
       if (settled) return;

@@ -4,7 +4,7 @@ Eigenes Kartenspiel mit Regeln ähnlich bekannter Ablegespiele. NIE den Namen "U
 Eigener Look: dunkler Tisch, runde Karten-Ecken, Farben Rot/Gelb/Grün/Blau, eigene Symbole.
 
 Reine Web-App (PWA), **kein Build-Schritt**, Vanilla JS als ES-Module (`<script type="module">`), läuft auf
-iOS Safari 16+ (iPhone XS und neuer) und Android Chrome. Alle UI-Texte auf **Deutsch**. Gehostet später auf GitHub Pages
+iOS Safari 16+ (iPhone XS und neuer) und Android Chrome. UI-Texte in **Deutsch, English, Italiano** über `js/i18n.js` (`t(key, params)`, Fallback Deutsch); Sprache in Einstellungen `lang`. Gehostet später auf GitHub Pages
 unter einem Unterpfad (z. B. `/farbenfieber/`), also **nur relative Pfade** verwenden.
 
 ## Dateien
@@ -18,6 +18,7 @@ js/engine.js            Spielregeln, rein, keine DOM-Zugriffe (Engine-Agent)
 js/bots.js              Bot-KI (Engine-Agent)
 js/net.js               Online-Mehrspieler via PeerJS (Netz-Agent)
 js/storage.js           Ergebnisse lokal + GitHub (Netz-Agent)
+js/i18n.js              Übersetzungen de/en/it, t(), tn(), cardName(), logText(), errText()
 js/ui.js, js/app.js     Oberfläche + Ablaufsteuerung (UI-Agent)
 js/vendor/peerjs.min.js PeerJS 1.5.5 UMD, setzt globales `window.Peer` (bereits vorhanden, in index.html per <script> laden)
 tests/*.test.mjs        Node-Tests, `node --test tests/*.test.mjs` (Node 22, keine npm-Abhängigkeiten)
@@ -53,7 +54,9 @@ export function cardPoints(card) -> number
 Action: `{type:'play', cardId, chosenColor?, callLast?}` | `{type:'draw'}` | `{type:'pass'}`
 (`chosenColor` Pflicht bei wild/wild4, eine aus COLORS.)
 
-State (intern, JSON-serialisierbar, kein Function/Map): `{ players:[{id,name,isBot,botLevel,hand:Card[]}], drawPile, discard, color, current (index), direction (1|-1), phase: 'play'|'drawn'|'over', drawnCardId, winnerId, scores:{[id]:number}, turn (Zähler), rngState, log: string[] (letzte 30 deutsche Meldungen) }`
+State (intern, JSON-serialisierbar, kein Function/Map): `{ players:[{id,name,isBot,botLevel,hand:Card[]}], drawPile, discard, color, current (index), direction (1|-1), phase: 'play'|'drawn'|'over', drawnCardId, winnerId, scores:{[id]:number}, turn (Zähler), rngState, log: LogEntry[] (letzte 30) }`
+LogEntry ist sprachneutral: `{ k, p }`, z. B. `{k:'play', p:{name, card:{color,value}}}`, `{k:'choose', p:{name,color}}`, `{k:'draws', p:{name}}`, `{k:'mustDraw', p:{name,count}}`, `{k:'win', p:{name,points}}`. Text erzeugt jedes Gerät selbst mit `i18n.logText(entry)` (Schlüssel `log.<k>`).
+`applyAction` liefert bei Fehlern `{ok:false, code, error}`: `code` = i18n-Schlüssel `err.<code>`, `error` = deutscher Klartext.
 Seedbarer PRNG (z. B. mulberry32) in `rngState`, damit Tests deterministisch sind.
 
 View: `{ me: playerId, hand: Card[], players:[{id,name,isBot,cardCount}], topCard, color, currentPlayerId, direction, drawPileCount, phase, drawnCardId (nur wenn ich es bin, sonst null), winnerId, scores, turn, log, legal: Action[] }`
@@ -80,7 +83,7 @@ PeerJS-ID des Hosts: `'farbenfieber-' + code`. Öffentlicher PeerJS-Cloud-Server
 `clientId` ist eine dauerhafte zufällige ID pro Gerät (localStorage) → Wiederverbinden nach Funkloch übernimmt den alten Platz. Client versucht automatisch neu zu verbinden (exponentiell bis 30 s). Heartbeat alle 5 s.
 Nachrichten (JSON):
 Client→Host: `{t:'hello', name, clientId}`, `{t:'action', action}`, `{t:'ping'}`
-Host→Client: `{t:'lobby', players:[{id,name,isBot,connected}], hostName}`, `{t:'view', view}`, `{t:'events', events}`, `{t:'error', message}`, `{t:'kicked'}`, `{t:'pong'}`, `{t:'end', result}`
+Host→Client: `{t:'lobby', players:[{id,name,isBot,connected}], hostName}`, `{t:'view', view}`, `{t:'events', events}`, `{t:'error', code, message}` (code wird beim Empfänger übersetzt), `{t:'kicked'}`, `{t:'pong'}`, `{t:'end', result}`
 Raum max. 6 Plätze (Menschen + Bots). Zusätzlich exportieren: `export function createLoopbackPair()` o. ä. NICHT nötig; aber net.js muss ohne `window.Peer` importierbar sein (Fehler erst beim Aufruf), damit Node-Tests andere Module laden können.
 
 ## storage.js

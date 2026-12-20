@@ -233,9 +233,9 @@ test('Fehlermeldungen 401/403/404 auf Deutsch', async () => {
 
 test('testGithubConnection', async () => {
   globalThis.fetch = makeGitHub().fetch;
-  assert.deepEqual(await S.testGithubConnection(), { ok: true, message: 'Verbindung OK: owner/repo' });
+  assert.deepEqual(await S.testGithubConnection(), { ok: true, code: 'gh.ok', params: { repo: 'owner/repo' }, message: 'Verbindung OK: owner/repo' });
   globalThis.fetch = makeGitHub({ status: 401 }).fetch;
-  assert.deepEqual(await S.testGithubConnection(), { ok: false, message: 'Token ungültig' });
+  assert.deepEqual(await S.testGithubConnection(), { ok: false, code: 'gh.tokenInvalid', message: 'Token ungültig' });
   globalThis.fetch = makeGitHub({ repoExists: false }).fetch;
   assert.equal((await S.testGithubConnection()).message, 'Repo nicht gefunden');
   assert.equal((await S.testGithubConnection({ githubToken: '' })).ok, false);

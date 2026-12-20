@@ -53,6 +53,21 @@ Einrichten (nur auf deinem Handy nötig, oder auf jedem, das hochladen soll):
 Der Token bleibt nur auf dem Gerät gespeichert. Ohne Netz werden Ergebnisse gesammelt und später nachgeladen.
 Die **Bestenliste** zeigt die lokalen Ergebnisse und (mit Token) die zentralen aus GitHub.
 
+## Sprache / Language / Lingua
+
+Deutsch, English, Italiano: oben rechts auf dem Startbildschirm (**DE | EN | IT**), unter *Einstellungen → Sprache*
+oder im Spiel über den Knopf neben dem Ton-Symbol. Beim ersten Start wird die Sprache des Handys genommen
+(Englisch/Italienisch, sonst Deutsch). In Online-Spielen sieht jedes Gerät alles in **seiner eigenen** Sprache,
+auch wenn die Mitspieler eine andere eingestellt haben.
+
+**Neue Sprache hinzufügen** (alle Texte stehen in `js/i18n.js`):
+1. Den Block `const de = { ... };` kopieren, z. B. in `const fr = { ... };` umbenennen und alle Texte übersetzen
+   (`_name` = Name der Sprache, `_locale` z. B. `'fr-FR'`). Platzhalter wie `{name}`, `{count}` unverändert lassen,
+   `<b>` in den Regeltexten darf bleiben.
+2. In `export const DICTS = { de, en, it };` den neuen Code eintragen, z. B. `{ de, en, it, fr }`.
+3. `node --test tests/*.test.mjs` ausführen: Der Test meldet fehlende Schlüssel und falsche Platzhalter.
+Fehlt ein Text trotzdem, wird automatisch der deutsche angezeigt. Danach in `sw.js` die Cache-Version erhöhen.
+
 ## Regeln (kurz)
 
 Gleiche Farbe oder gleiches Symbol ablegen. ⊘ Aussetzen, ⇄ Richtungswechsel, +2 (nächster zieht 2 und setzt aus),

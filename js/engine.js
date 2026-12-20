@@ -1,10 +1,10 @@
 // Farbenfieber – Spielregeln (rein, ohne DOM). Läuft im Browser und in Node.
+// Das Log ist sprachneutral: Einträge {k: Schlüssel, p: Parameter}, z. B.
+// {k:'play', p:{name:'Mia', card:{color:'red', value:'7'}}}. Jedes Gerät übersetzt selbst (i18n.logText).
 
 export const COLORS = ['red', 'yellow', 'green', 'blue'];
 
-const COLOR_NAMES = { red: 'Rot', yellow: 'Gelb', green: 'Grün', blue: 'Blau' };
 const COLOR_LETTER = { red: 'r', yellow: 'y', green: 'g', blue: 'b' };
-const VALUE_NAMES = { skip: 'Aussetzen', reverse: 'Richtungswechsel', draw2: '+2' };
 const LOG_MAX = 30;
 const HAND_SIZE = 7;
 
@@ -75,24 +75,14 @@ export function isPlayable(card, topCard, color) {
   return false;
 }
 
-export function cardLabel(card) {
-  if (!card) return '';
-  if (card.value === 'wild') return 'Farbwahl';
-  if (card.value === 'wild4') return '+4 Farbwahl';
-  return `${COLOR_NAMES[card.color]} ${VALUE_NAMES[card.value] || card.value}`;
-}
-
-export function colorName(color) {
-  return COLOR_NAMES[color] || color;
-}
-
 // ---------- Hilfen ----------
 function topOf(state) {
   return state.discard[state.discard.length - 1] || null;
 }
 
-function addLog(state, msg) {
-  state.log.push(msg);
+// Log-Eintrag: k = Schlüssel (i18n 'log.<k>'), p = Parameter (Namen, Karten, Zahlen – keine Texte)
+function addLog(state, k, p = {}) {
+  state.log.push({ k, p });
   if (state.log.length > LOG_MAX) state.log.splice(0, state.log.length - LOG_MAX);
 }
 
@@ -116,7 +106,7 @@ function drawCards(state, playerIdx, count, events) {
       state.discard = [top];
       state.drawPile = shuffleInPlace(rest, state);
       events.push({ type: 'reshuffle', playerId: state.players[playerIdx].id, count: state.drawPile.length });
-      addLog(state, 'Ablagestapel wird neu gemischt');
+      addLog(state, 'reshuffle');
     }
     const card = state.drawPile.pop();
     state.players[playerIdx].hand.push(card);
@@ -176,8 +166,8 @@ export function createGame({ players, seed } = {}) {
     if (isNumberCard(card)) break;
   }
   state.color = topOf(state).color;
-  addLog(state, `Neue Runde! Startkarte: ${cardLabel(topOf(state))}`);
-  addLog(state, `${state.players[0].name} beginnt`);
+  addLog(state, 'start', { card: cardRef(topOf(state)) });
+  addLog(state, 'begins', { name: state.players[0].name });
   return state;
 }
 
@@ -211,17 +201,22 @@ export function legalActions(state, playerId) {
 }
 
 // ---------- Aktion anwenden ----------
-function fail(state, error) {
-  return { ok: false, error, state, events: [] };
+// error: deutscher Klartext (Abwärtskompatibilität/Tests), code: Schlüssel für i18n ('err.<code>')
+function fail(state, code, error) {
+  return { ok: false, code, error, state, events: [] };
+}
+
+function cardRef(card) {
+  return card ? { color: card.color, value: card.value } : null;
 }
 
 export function applyAction(state, playerId, action) {
-  if (!state) return fail(state, 'Kein Spiel');
-  if (state.phase === 'over') return fail(state, 'Die Runde ist vorbei');
+  if (!state) return fail(state, 'noGame', 'Kein Spiel');
+  if (state.phase === 'over') return fail(state, 'roundOver', 'Die Runde ist vorbei');
   const idx = indexOfPlayer(state, playerId);
-  if (idx < 0) return fail(state, 'Unbekannter Spieler');
-  if (idx !== state.current) return fail(state, 'Du bist nicht am Zug');
-  if (!action || typeof action !== 'object') return fail(state, 'Ungültige Aktion');
+  if (idx < 0) return fail(state, 'unknownPlayer', 'Unbekannter Spieler');
+  if (idx !== state.current) return fail(state, 'notYourTurn', 'Du bist nicht am Zug');
+  if (!action || typeof action !== 'object') return fail(state, 'invalidAction', 'Ungültige Aktion');
 
   const s = structuredClone(state);
   const events = [];
@@ -229,15 +224,15 @@ export function applyAction(state, playerId, action) {
   const name = player.name;
 
   if (action.type === 'draw') {
-    if (s.phase !== 'play') return fail(state, 'Du hast schon gezogen – lege die Karte oder passe');
+    if (s.phase !== 'play') return fail(state, 'alreadyDrawn', 'Du hast schon gezogen – lege die Karte oder passe');
     const drawn = drawCards(s, idx, 1, events);
     events.push({ type: 'draw', playerId: player.id, count: drawn.length });
     if (drawn.length === 0) {
-      addLog(s, `${name} kann nicht ziehen – Stapel leer`);
+      addLog(s, 'cantDraw', { name });
       finishTurn(s, 1);
       return { ok: true, state: s, events };
     }
-    addLog(s, `${name} zieht eine Karte`);
+    addLog(s, 'draws', { name });
     const card = drawn[0];
     if (isPlayable(card, topOf(s), s.color)) {
       s.phase = 'drawn';
@@ -249,23 +244,23 @@ export function applyAction(state, playerId, action) {
   }
 
   if (action.type === 'pass') {
-    if (s.phase !== 'drawn') return fail(state, 'Passen geht nur nach dem Ziehen');
+    if (s.phase !== 'drawn') return fail(state, 'passOnlyAfterDraw', 'Passen geht nur nach dem Ziehen');
     events.push({ type: 'pass', playerId: player.id });
-    addLog(s, `${name} passt`);
+    addLog(s, 'pass', { name });
     finishTurn(s, 1);
     return { ok: true, state: s, events };
   }
 
-  if (action.type !== 'play') return fail(state, 'Unbekannte Aktion');
+  if (action.type !== 'play') return fail(state, 'unknownAction', 'Unbekannte Aktion');
 
   const cardIdx = player.hand.findIndex((c) => c.id === action.cardId);
-  if (cardIdx < 0) return fail(state, 'Diese Karte hast du nicht');
+  if (cardIdx < 0) return fail(state, 'notInHand', 'Diese Karte hast du nicht');
   const card = player.hand[cardIdx];
   if (s.phase === 'drawn' && card.id !== s.drawnCardId) {
-    return fail(state, 'Du darfst nur die gezogene Karte legen');
+    return fail(state, 'onlyDrawnCard', 'Du darfst nur die gezogene Karte legen');
   }
-  if (!isPlayable(card, topOf(s), s.color)) return fail(state, 'Diese Karte passt nicht');
-  if (isWild(card) && !COLORS.includes(action.chosenColor)) return fail(state, 'Bitte eine Farbe wählen');
+  if (!isPlayable(card, topOf(s), s.color)) return fail(state, 'cardDoesNotFit', 'Diese Karte passt nicht');
+  if (isWild(card) && !COLORS.includes(action.chosenColor)) return fail(state, 'chooseColor', 'Bitte eine Farbe wählen');
 
   // Karte legen
   player.hand.splice(cardIdx, 1);
@@ -273,12 +268,12 @@ export function applyAction(state, playerId, action) {
   s.phase = 'play';
   s.drawnCardId = null;
   events.push({ type: 'play', playerId: player.id, card, callLast: !!action.callLast });
-  addLog(s, `${name} legt ${cardLabel(card)}`);
+  addLog(s, 'play', { name, card: cardRef(card) });
 
   if (isWild(card)) {
     s.color = action.chosenColor;
     events.push({ type: 'color', playerId: player.id, color: s.color });
-    addLog(s, `${name} wählt ${colorName(s.color)}`);
+    addLog(s, 'choose', { name, color: s.color });
   } else {
     s.color = card.color;
   }
@@ -286,11 +281,11 @@ export function applyAction(state, playerId, action) {
   // Letzte Karte
   if (player.hand.length === 1) {
     if (action.callLast) {
-      addLog(s, `${name} ruft: Letzte Karte!`);
+      addLog(s, 'callLast', { name });
     } else {
       const pen = drawCards(s, idx, 2, events);
       events.push({ type: 'penalty', playerId: player.id, count: pen.length });
-      addLog(s, `${name} hat „Letzte Karte“ vergessen und zieht ${pen.length} Strafkarten`);
+      addLog(s, 'forgotLast', { name, count: pen.length });
     }
   }
 
@@ -300,16 +295,16 @@ export function applyAction(state, playerId, action) {
   if (card.value === 'skip') {
     const victim = s.players[offset(s, 1)];
     events.push({ type: 'skip', playerId: victim.id });
-    addLog(s, `${victim.name} setzt aus`);
+    addLog(s, 'skipped', { name: victim.name });
     steps = 2;
   } else if (card.value === 'reverse') {
     s.direction = -s.direction;
     events.push({ type: 'reverse', playerId: player.id, direction: s.direction });
-    addLog(s, 'Richtungswechsel');
+    addLog(s, 'reverse');
     if (n === 2) {
       const victim = s.players[offset(s, 1)];
       events.push({ type: 'skip', playerId: victim.id });
-      addLog(s, `${victim.name} setzt aus`);
+      addLog(s, 'skipped', { name: victim.name });
       steps = 2;
     }
   } else if (card.value === 'draw2' || card.value === 'wild4') {
@@ -318,7 +313,7 @@ export function applyAction(state, playerId, action) {
     const victim = s.players[vIdx];
     const got = drawCards(s, vIdx, count, events);
     events.push({ type: card.value, playerId: victim.id, count: got.length });
-    addLog(s, `${victim.name} muss ${count} ziehen und setzt aus`);
+    addLog(s, 'mustDraw', { name: victim.name, count });
     steps = 2;
   }
 
@@ -335,7 +330,7 @@ export function applyAction(state, playerId, action) {
     s.winnerId = player.id;
     s.turn += 1;
     events.push({ type: 'win', playerId: player.id, points });
-    addLog(s, `${name} gewinnt die Runde mit ${points} Punkten!`);
+    addLog(s, 'win', { name, points });
     return { ok: true, state: s, events };
   }
 
@@ -369,7 +364,7 @@ export function viewFor(state, playerId) {
     scores: { ...state.scores },
     handPoints: { ...(state.handPoints || {}) },
     turn: state.turn,
-    log: state.log.slice(),
+    log: structuredClone(state.log),
     legal: legalActions(state, playerId),
   };
 }

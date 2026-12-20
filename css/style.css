@@ -73,6 +73,17 @@ p { margin: 0 0 10px; }
 .err { color: var(--danger); }
 .okc { color: var(--ok); }
 
+/* Sprachwahl (Start: oben rechts) */
+.wrap { position: relative; }
+.lang-pick { display: flex; align-items: center; justify-content: flex-end; gap: 2px; color: var(--muted); font-size: .85rem; }
+.lang-pick.corner { position: absolute; top: 0; right: 0; z-index: 1; }
+.lang-pick button {
+  min-width: 40px; min-height: 40px; border: 0; border-radius: 10px; background: transparent;
+  color: var(--muted); font-weight: 700; font-size: .85rem; letter-spacing: .5px; cursor: pointer;
+}
+.lang-pick button.on { color: var(--text); background: var(--panel); }
+.table-head .lang-btn { font-size: .78rem; font-weight: 800; letter-spacing: .5px; }
+
 /* Logo */
 .logo { text-align: center; margin: 16px 0 20px; }
 .logo .swirl { width: 96px; height: 96px; margin: 0 auto 8px; display: block; }
@@ -445,3 +456,6 @@ table.stats tr.me td { color: var(--accent); }
   .hand .card { --card-w: 86px; --card-h: 129px; }
   .opp { max-width: 120px; }
 }
+
+.hint { color: var(--muted, #9aa3b8); font-size: .9rem; line-height: 1.35; margin: 10px 4px; }
+.hint.center { text-align: center; }

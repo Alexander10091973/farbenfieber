@@ -4,6 +4,7 @@ import * as bots from './bots.js';
 import * as net from './net.js';
 import * as storage from './storage.js';
 import * as ui from './ui.js';
+import { t, tn, setLang, getLang, LANGS, levelName, colorName, errText, applyStatic } from './i18n.js';
 
 const BOT_DELAY_MS = 800;
 const OFFLINE_AUTOPLAY_MS = 30000;
@@ -32,6 +33,8 @@ let soloBots = [];
 let joinState = { code: '', status: '', error: '' };
 let boardState = { tab: 'local' };
 let settingsMsg = null;
+let boardView = null;        // zuletzt gezeigte Bestenliste (für Sprachwechsel)
+let endView = null;          // zuletzt gezeigtes Rundenende (für Sprachwechsel)
 
 const myName = () => (settings.playerName || '').trim();
 const rand = (n) => Math.floor(Math.random() * n);
@@ -47,7 +50,7 @@ function pickBotName(taken) {
 }
 
 function uniqueName(name, taken) {
-  const base = (name || 'Gast').trim().slice(0, 16) || 'Gast';
+  const base = (name || t('common.guest')).trim().slice(0, 16) || t('common.guest');
   const used = new Set(taken.map((n) => n.toLowerCase()));
   if (!used.has(base.toLowerCase())) return base;
   for (let i = 2; ; i++) if (!used.has(`${base} ${i}`.toLowerCase())) return `${base} ${i}`;
@@ -61,7 +64,7 @@ function requireName() {
   const inp = document.getElementById('in-name');
   if (inp) saveName(inp.value);
   if (myName()) return true;
-  ui.toast('Bitte gib zuerst deinen Namen ein', 'warn');
+  ui.toast(t('err.nameFirst'), 'warn');
   if (inp) inp.focus();
   return false;
 }
@@ -135,23 +138,24 @@ async function showBoard(tab = boardState.tab) {
   setScreen('board');
   const local = storage.getLocalResults();
   const recent = local.slice(-10).reverse();
+  const showB = (args) => { boardView = args; ui.leaderboard(args); };
   if (tab === 'local') {
-    ui.leaderboard({ tab, stats: storage.computeStats(local), recent, myName: myName() });
+    showB({ tab, stats: storage.computeStats(local), recent, myName: myName() });
     return;
   }
   if (!settings.githubToken) {
-    ui.leaderboard({ tab, error: 'Kein GitHub-Token eingetragen. Trage in den Einstellungen einen Token ein, um die gemeinsame Bestenliste zu sehen.', myName: myName() });
+    showB({ tab, error: { code: 'board.noToken' }, myName: myName() });
     return;
   }
-  ui.leaderboard({ tab, loading: true, myName: myName() });
+  showB({ tab, loading: true, myName: myName() });
   const myGen = gen;
   try {
     const remote = await storage.fetchRemoteResults();
     if (screen !== 'board' || boardState.tab !== 'github' || myGen !== gen) return;
-    ui.leaderboard({ tab, stats: storage.computeStats(remote), recent: remote.slice(0, 10), myName: myName() });
+    showB({ tab, stats: storage.computeStats(remote), recent: remote.slice(0, 10), myName: myName() });
   } catch (e) {
     if (screen !== 'board' || boardState.tab !== 'github') return;
-    ui.leaderboard({ tab, error: (e && e.message) || 'Laden fehlgeschlagen', myName: myName() });
+    showB({ tab, error: errObj(e, 'board.loadFailed'), myName: myName() });
   }
 }
 
@@ -179,12 +183,12 @@ function startLocalGame(mode, seats) {
 }
 
 function applyLocal(playerId, action, { auto = false } = {}) {
-  if (!game || game.ended) return { ok: false, error: 'Kein laufendes Spiel' };
+  if (!game || game.ended) return { ok: false, code: 'noGame', error: 'Kein laufendes Spiel' };
   const r = engine.applyAction(game.state, playerId, action);
   if (!r.ok) return r;
   if (auto) {
     const p = r.state.players.find((x) => x.id === playerId);
-    r.state.log.push(`(${p ? p.name : 'Spieler'} ist offline – automatisch gespielt)`);
+    r.state.log.push({ k: 'autoPlayed', p: { name: p ? p.name : '?' } });
     while (r.state.log.length > 30) r.state.log.shift();
   }
   game.state = r.state;
@@ -280,26 +284,28 @@ function onLocalRoundOver() {
   // Upload (nicht blockierend)
   if (settings.githubToken) {
     storage.uploadResult(result).then((r) => {
-      if (r && r.ok) ui.toast('Ergebnis bei GitHub gespeichert', 'good');
-      else if (r && !r.skipped) ui.toast('GitHub-Upload fehlgeschlagen – wird später erneut versucht', 'warn');
-    }).catch(() => ui.toast('GitHub-Upload fehlgeschlagen – wird später erneut versucht', 'warn'));
+      if (r && r.ok) ui.toast(t('toast.uploadOk'), 'good');
+      else if (r && !r.skipped) ui.toast(t('toast.uploadFailed'), 'warn');
+    }).catch(() => ui.toast(t('toast.uploadFailed'), 'warn'));
   }
   const myGen = gen;
   setTimeout(() => {
     if (!game || myGen !== gen || screen !== 'table') return;
     showRoundEnd(result, game.state.players.find((p) => p.id === game.myId)?.name, true,
-      settings.githubToken ? 'Ergebnis lokal gespeichert, Upload zu GitHub läuft.' : 'Ergebnis lokal gespeichert. Für die gemeinsame Bestenliste in den Einstellungen einen GitHub-Token eintragen.');
+      settings.githubToken ? 'end.noteUploading' : 'end.noteLocalOnly');
   }, END_SCREEN_DELAY_MS);
 }
 
-function showRoundEnd(result, meName, canRestart, note) {
+// noteKey: i18n-Schlüssel des Hinweises (wird bei Sprachwechsel neu übersetzt)
+function showRoundEnd(result, meName, canRestart, noteKey) {
   setScreen('end');
   keepAwake(false);
+  endView = { result, meName, canRestart, noteKey };
   const rows = result.players.map((p) => ({ ...p, winner: p.name === result.winner, me: p.name === meName }))
     .sort((a, b) => (b.winner - a.winner) || (a.points - b.points) || (a.cards - b.cards));
   ui.roundEnd({
     rows, winnerName: result.winner, winnerPoints: result.winnerPoints,
-    iWon: result.winner === meName, canRestart, note
+    iWon: result.winner === meName, canRestart, note: noteKey ? t(noteKey) : ''
   });
 }
 
@@ -307,7 +313,7 @@ function showRoundEnd(result, meName, canRestart, note) {
 function handleEvents(events, players) {
   if (!events || !events.length) return;
   const me = currentMyId();
-  const nameOf = (id) => (id === me ? 'Du' : (players.find((p) => p.id === id)?.name || 'Jemand'));
+  const nameOf = (id) => (id === me ? t('common.you') : (players.find((p) => p.id === id)?.name || t('common.someone')));
   for (const e of events) {
     const mine = e.playerId === me;
     switch (e.type) {
@@ -315,25 +321,28 @@ function handleEvents(events, players) {
       case 'draw': beep('draw'); break;
       case 'skip':
         beep('skip');
-        ui.toast(mine ? 'Du musst aussetzen!' : `${nameOf(e.playerId)} setzt aus`, mine ? 'warn' : '');
+        ui.toast(mine ? t('ev.youSkipped') : t('ev.skipped', { name: nameOf(e.playerId) }), mine ? 'warn' : '');
         break;
-      case 'reverse': ui.toast('⇄ Richtungswechsel!'); break;
+      case 'reverse': ui.toast('⇄ ' + t('ev.reverse')); break;
       case 'draw2':
       case 'wild4':
-        ui.toast(mine ? `Du musst ${e.count ?? (e.type === 'draw2' ? 2 : 4)} Karten ziehen!` : `${nameOf(e.playerId)} zieht ${e.count ?? (e.type === 'draw2' ? 2 : 4)} Karten`, mine ? 'warn' : '');
+      {
+        const count = e.count ?? (e.type === 'draw2' ? 2 : 4);
+        ui.toast(mine ? tn('ev.youDraw', count) : tn('ev.draws', count, { name: nameOf(e.playerId) }), mine ? 'warn' : '');
+      }
         if (mine) ui.vibrate(120);
         break;
       case 'color':
-        if (!mine) ui.toast(`${nameOf(e.playerId)} wünscht sich ${ui.COLOR_NAMES[e.color] || e.color}`);
+        if (!mine) ui.toast(t('ev.color', { name: nameOf(e.playerId), color: colorName(e.color) }));
         break;
       case 'penalty':
         beep('penalty');
-        ui.toast(mine ? '„Letzte Karte“ vergessen – 2 Strafkarten!' : `${nameOf(e.playerId)} hat „Letzte Karte“ vergessen – 2 Strafkarten!`, 'warn', 3200);
+        ui.toast(mine ? tn('ev.youPenalty', e.count ?? 2) : tn('ev.penalty', e.count ?? 2, { name: nameOf(e.playerId) }), 'warn', 3200);
         if (mine) ui.vibrate([80, 60, 80]);
         break;
-      case 'reshuffle': ui.toast('Ablagestapel wird neu gemischt'); break;
+      case 'reshuffle': ui.toast(t('log.reshuffle')); break;
       case 'win':
-        ui.toast(mine ? '🏆 Du hast gewonnen!' : `🏆 ${nameOf(e.playerId)} gewinnt!`, 'good', 3000);
+        ui.toast('🏆 ' + (mine ? t('table.youWon') : t('end.winner', { name: nameOf(e.playerId) })), 'good', 3000);
         break;
       default: break;
     }
@@ -348,16 +357,16 @@ function currentMyId() {
 
 // ---------- Tisch rendern ----------
 function renderTable(view) {
-  let title = 'Solo-Spiel';
+  let title = t('table.solo');
   let offline = new Set();
   if (game?.mode === 'host') {
-    title = `Raum ${host?.code || ''} · Runde ${game.round}`;
+    title = `${t('table.room', { code: host?.code || '' })} · ${t('table.round', { n: game.round })}`;
     for (const s of game.seats) if (!s.isBot && s.id !== game.myId && host?.offlineSince?.[s.id] != null) offline.add(s.id);
   } else if (client) {
-    title = `Raum ${client.code}`;
+    title = t('table.room', { code: client.code });
     for (const p of client.players || []) if (!p.isBot && p.connected === false) offline.add(p.id);
   } else if (game) {
-    title = `Solo-Spiel · Runde ${game.round}`;
+    title = `${t('table.solo')} · ${t('table.round', { n: game.round })}`;
   }
   ui.tableScreen(view, { offline, lastOn, title, sound: soundOn() });
 }
@@ -378,13 +387,13 @@ function rerender() {
 function submit(action) {
   if (game) {
     const r = applyLocal(game.myId, action);
-    if (!r.ok) { ui.toast(r.error || 'Nicht erlaubt', 'warn'); rerender(); }
+    if (!r.ok) { ui.toast(errText(errObj(r, 'notAllowed')), 'warn'); rerender(); }
     return;
   }
   if (client && client.conn) {
     if (client.pendingUntil && Date.now() < client.pendingUntil) return;
     client.pendingUntil = Date.now() + 4000;
-    try { client.conn.send({ t: 'action', action }); } catch (e) { ui.toast('Senden fehlgeschlagen', 'warn'); client.pendingUntil = 0; }
+    try { client.conn.send({ t: 'action', action }); } catch (e) { ui.toast(t('err.sendFailed'), 'warn'); client.pendingUntil = 0; }
   }
 }
 
@@ -395,7 +404,7 @@ async function onPlay(cardId) {
   const acts = (v.legal || []).filter((a) => a.type === 'play' && a.cardId === cardId);
   if (!acts.length) {
     ui.vibrate(40);
-    ui.toast(v.phase === 'drawn' ? 'Nur die gezogene Karte darf gelegt werden' : 'Diese Karte passt nicht');
+    ui.toast(t(v.phase === 'drawn' ? 'err.onlyDrawnCard' : 'err.cardDoesNotFit'));
     return;
   }
   const card = v.hand.find((c) => c.id === cardId);
@@ -417,7 +426,7 @@ function onDraw() {
   if (!v || v.phase === 'over') return;
   if (v.currentPlayerId !== v.me) { ui.toast('Du bist noch nicht dran'); return; }
   if (!(v.legal || []).some((a) => a.type === 'draw')) {
-    ui.toast(v.phase === 'drawn' ? 'Gezogene Karte legen oder „Behalten“ tippen' : 'Ziehen nicht möglich');
+    ui.toast(t(v.phase === 'drawn' ? 'err.drawnKeep' : 'err.cantDraw'));
     return;
   }
   submit({ type: 'draw' });
@@ -431,7 +440,7 @@ function onPass() {
 
 // ---------- Solo ----------
 function startSolo() {
-  const me = { id: 'me', name: myName() || 'Ich', isBot: false };
+  const me = { id: 'me', name: myName() || t('common.me'), isBot: false };
   const seats = [me, ...soloBots.map((b) => ({ ...b }))];
   game = null;
   startLocalGame('solo', seats);
@@ -456,9 +465,9 @@ async function openHost() {
       onClientLeave: (id) => onClientLeave(myHost, id),
       onStatus: (st, info) => {
         if (host !== myHost) return;
-        if (st === 'reconnecting') ui.banner('Verbindung zum Vermittlungsserver unterbrochen – verbinde neu …');
+        if (st === 'reconnecting') ui.banner(t('banner.signalLost'));
         else if (st === 'connected') ui.banner(null);
-        else if (st === 'error' && info?.message) ui.toast(info.message, 'warn');
+        else if (st === 'error' && (info?.code || info?.message)) ui.toast(errText(info), 'warn');
       }
     });
     if (host !== myHost) { room.close(); return; }
@@ -468,7 +477,7 @@ async function openHost() {
   } catch (e) {
     if (host !== myHost) return;
     host.status = 'error';
-    ui.toast((e && e.message) || 'Raum konnte nicht eröffnet werden', 'warn', 4000);
+    ui.toast(errText(errObj(e, 'hostFailed')), 'warn', 4000);
   }
   if (screen === 'lobby') renderHostLobby();
 }
@@ -504,7 +513,7 @@ function onClientJoin(h, id, hello) {
     const wasOff = h.offlineSince[id] != null;
     delete h.offlineSince[id];
     if (!gameRunning() && hello?.name) seat.name = uniqueName(hello.name, h.seats.filter((s) => s !== seat).map((s) => s.name));
-    if (wasOff) ui.toast(`${seat.name} ist wieder da`, 'good');
+    if (wasOff) ui.toast(t('toast.back', { name: seat.name }), 'good');
     broadcastLobby();
     if (game && game.mode === 'host') {
       h.room.sendTo(id, { t: 'view', view: engine.viewFor(game.state, id) });
@@ -515,18 +524,18 @@ function onClientJoin(h, id, hello) {
     return;
   }
   if (gameRunning()) {
-    h.room.sendTo(id, { t: 'error', message: 'Das Spiel läuft bereits. Bitte nach der Runde erneut beitreten.', closed: true });
+    h.room.sendTo(id, { t: 'error', code: 'gameRunning', message: 'Das Spiel läuft bereits. Bitte nach der Runde erneut beitreten.', closed: true });
     setTimeout(() => h.room.kick(id), 200);
     return;
   }
   if (h.seats.length >= MAX_SEATS) {
-    h.room.sendTo(id, { t: 'error', message: 'Der Raum ist voll (max. 6 Plätze).', closed: true });
+    h.room.sendTo(id, { t: 'error', code: 'roomFull', message: 'Der Raum ist voll (max. 6 Plätze).', closed: true });
     setTimeout(() => h.room.kick(id), 200);
     return;
   }
-  const name = uniqueName(hello?.name || 'Gast', h.seats.map((s) => s.name));
+  const name = uniqueName(hello?.name || t('common.guest'), h.seats.map((s) => s.name));
   h.seats.push({ id, name, isBot: false, connected: true });
-  ui.toast(`${name} ist beigetreten`, 'good');
+  ui.toast(t('toast.joined', { name }), 'good');
   beep('play');
   broadcastLobby();
 }
@@ -534,10 +543,11 @@ function onClientJoin(h, id, hello) {
 function onClientMessage(h, id, msg) {
   if (host !== h || !msg) return;
   if (msg.t === 'action') {
-    if (!game || game.mode !== 'host' || game.ended) { h.room.sendTo(id, { t: 'error', message: 'Kein laufendes Spiel' }); return; }
+    if (!game || game.mode !== 'host' || game.ended) { h.room.sendTo(id, { t: 'error', code: 'noGame', message: 'Kein laufendes Spiel' }); return; }
     const r = applyLocal(id, msg.action);
     if (!r.ok) {
-      h.room.sendTo(id, { t: 'error', message: r.error || 'Nicht erlaubt' });
+      // code: jedes Gerät übersetzt selbst; message (deutsch) für ältere App-Versionen
+      h.room.sendTo(id, { t: 'error', code: r.code || 'notAllowed', message: r.error || 'Nicht erlaubt' });
       h.room.sendTo(id, { t: 'view', view: engine.viewFor(game.state, id) });
     }
   }
@@ -548,7 +558,7 @@ function onClientLeave(h, id) {
   const seat = h.seats.find((s) => s.id === id);
   if (!seat) return;
   h.offlineSince[id] = Date.now();
-  ui.toast(`${seat.name} ist offline`, 'warn');
+  ui.toast(t('toast.offline', { name: seat.name }), 'warn');
   broadcastLobby();
   if (gameRunning()) { scheduleNext(); rerender(); }
 }
@@ -577,13 +587,13 @@ async function shareRoom() {
     ? 'https://alexander10091973.github.io/farbenfieber/'
     : `${location.origin}${location.pathname}`;
   const url = `${base}?raum=${host.code}`;
-  const text = `Spiel Farbenfieber mit mir! Raumcode: ${host.code}`;
+  const text = t('share.text', { code: host.code });
   if (navigator.share) {
     try { await navigator.share({ title: 'Farbenfieber', text, url }); return; } catch (e) {
       if (e && e.name === 'AbortError') return;
     }
   }
-  copyText(url, 'Link kopiert');
+  copyText(url, t('toast.linkCopied'));
 }
 
 async function copyText(text, okMsg) {
@@ -606,8 +616,8 @@ async function doJoin() {
   if (nameIn) saveName(nameIn.value);
   const code = net.normalizeRoomCode(codeIn ? codeIn.value : joinState.code);
   joinState.code = code;
-  if (!myName()) { joinState.error = 'Bitte gib deinen Namen ein.'; showJoin(); return; }
-  if (code.length !== 5) { joinState.error = 'Der Raumcode hat 5 Zeichen.'; showJoin(); return; }
+  if (!myName()) { joinState.error = { code: 'nameMissing' }; showJoin(); return; }
+  if (code.length !== 5) { joinState.error = { code: 'codeLength' }; showJoin(); return; }
   leaveAll(true);
   joinState.error = ''; joinState.status = 'connecting';
   showJoin();
@@ -629,7 +639,7 @@ async function doJoin() {
     if (client !== c) return;
     client = null;
     joinState.status = '';
-    joinState.error = (e && e.message) || 'Verbindung fehlgeschlagen';
+    joinState.error = errObj(e, 'connectFailed');
     if (screen === 'join') showJoin();
   }
 }
@@ -642,15 +652,15 @@ function renderClientLobby() {
 function onClientStatus(c, st) {
   if (client !== c) return;
   c.status = st;
-  if (st === 'reconnecting') ui.banner('Verbindung unterbrochen – verbinde neu …');
+  if (st === 'reconnecting') ui.banner(t('banner.reconnecting'));
   else if (st === 'connected') ui.banner(null);
   else if (st === 'closed' || st === 'error') ui.banner(null);
   if (st === 'closed' && c.conn) {
     // vom Host beendet / entfernt
-    const msg = c.hostClosed || (c.kicked ? 'Du wurdest aus dem Raum entfernt.' : '');
+    const msg = c.hostClosed || (c.kicked ? { code: 'kicked' } : null);
     if (msg) {
       client = null;
-      ui.toast(msg, 'warn', 4000);
+      ui.toast(errText(msg), 'warn', 4000);
       if (screen !== 'end') { keepAwake(false); showStart(); }
     }
   }
@@ -687,14 +697,15 @@ function onHostMessage(c, msg) {
       handleEvents(msg.events, (c.view && c.view.players) || c.players);
       break;
     case 'error':
-      if (msg.closed) c.hostClosed = msg.message;
-      ui.toast(msg.message || 'Fehler', 'warn');
+      // closed: Der Host trennt gleich (kicked/close) – die Meldung wird dann einmal gezeigt
+      if (msg.closed) c.hostClosed = errObj(msg, 'generic');
+      else ui.toast(errText(errObj(msg, 'generic')), 'warn');
       c.pendingUntil = 0;
       break;
     case 'kicked':
       c.kicked = true;
       client = null;
-      ui.toast(c.hostClosed || 'Du wurdest aus dem Raum entfernt.', 'warn', 4000);
+      ui.toast(errText(c.hostClosed || { code: 'kicked' }), 'warn', 4000);
       keepAwake(false);
       if (screen !== 'end') showStart();
       break;
@@ -707,7 +718,7 @@ function onHostMessage(c, msg) {
       const myView = c.view;
       setTimeout(() => {
         if (client !== c || c.view !== myView) return;
-        showRoundEnd(result, meName, false, 'Ergebnis lokal gespeichert. Der Host startet die nächste Runde.');
+        showRoundEnd(result, meName, false, 'end.noteClient');
       }, screen === 'table' ? END_SCREEN_DELAY_MS : 0);
       break;
     }
@@ -724,7 +735,7 @@ function leaveAll(silent = false) {
     host = null;
     if (h.room) {
       try {
-        h.room.broadcast({ t: 'error', message: 'Der Host hat den Raum geschlossen.', closed: true });
+        h.room.broadcast({ t: 'error', code: 'hostClosed', message: 'Der Host hat den Raum geschlossen.', closed: true });
         for (const id of (h.room.clientIds ? h.room.clientIds() : [])) h.room.kick(id);
       } catch (e) { /* egal */ }
       setTimeout(() => { try { h.room.close(); } catch (e) { /* egal */ } }, 400);
@@ -742,8 +753,8 @@ function leaveAll(silent = false) {
 
 async function confirmLeave() {
   const inGame = (game && !game.ended) || (client && client.view && client.view.phase !== 'over');
-  const text = host ? 'Raum schließen? Alle Mitspieler werden getrennt.' : (inGame ? 'Spiel wirklich verlassen?' : 'Raum verlassen?');
-  if (await ui.confirmDialog(text, 'Verlassen', 'Weiterspielen')) leaveAll();
+  const text = t(host ? 'confirm.closeRoom' : (inGame ? 'confirm.leaveGame' : 'confirm.leaveRoom'));
+  if (await ui.confirmDialog(text, t('confirm.leave'), t('confirm.stay'))) leaveAll();
 }
 
 // ---------- Klick-Delegation ----------
@@ -768,7 +779,7 @@ const actions = {
   'solo-start': () => startSolo(),
 
   'lobby-share': () => shareRoom(),
-  'lobby-copycode': () => host?.code && copyText(host.code, 'Code kopiert'),
+  'lobby-copycode': () => host?.code && copyText(host.code, t('toast.codeCopied')),
   'lobby-addbot': () => {
     if (!host || host.seats.length >= MAX_SEATS) return;
     host.seats.push(newBot([myName(), ...host.seats.map((s) => s.name)]));
@@ -788,7 +799,7 @@ const actions = {
     const seat = host?.seats.find((s) => s.id === el.dataset.id);
     if (!seat) return;
     seat.botLevel = LEVELS[(LEVELS.indexOf(seat.botLevel) + 1) % LEVELS.length];
-    ui.toast(`${seat.name}: ${ui.LEVEL_NAMES[seat.botLevel]}`);
+    ui.toast(`${seat.name}: ${levelName(seat.botLevel)}`);
     broadcastLobby();
   },
   'lobby-start': () => hostStart(),
@@ -799,7 +810,9 @@ const actions = {
   'play': (el) => onPlay(el.dataset.card),
   'draw': () => onDraw(),
   'pass': () => onPass(),
-  'toggle-last': () => { lastOn = !lastOn; if (lastOn) ui.toast('„Letzte Karte!“ wird beim nächsten Legen gerufen'); rerender(); },
+  'toggle-last': () => { lastOn = !lastOn; if (lastOn) ui.toast(t('toast.lastArmed')); rerender(); },
+  'set-lang': (el) => changeLang(el.dataset.lang),
+  'cycle-lang': () => changeLang(LANGS[(LANGS.indexOf(getLang()) + 1) % LANGS.length]),
   'toggle-sound': () => { settings = storage.saveSettings({ sound: !soundOn() }); if (soundOn()) ui.unlockAudio(); rerender(); },
   'table-menu': () => confirmLeave(),
 
@@ -807,7 +820,7 @@ const actions = {
     if (game && game.mode === 'solo') { startLocalGame('solo', game.seats); return; }
     if (game && game.mode === 'host' && host) {
       // aktuelle Sitzliste (inkl. neuer Mitspieler zwischen den Runden)
-      if (host.seats.length < 2) { ui.toast('Mindestens 2 Spieler nötig', 'warn'); return; }
+      if (host.seats.length < 2) { ui.toast(t('err.minPlayers'), 'warn'); return; }
       const seats = host.seats.map((s) => ({ ...s }));
       startLocalGame('host', seats);
     }
@@ -821,20 +834,20 @@ const actions = {
 
   'settings-test': async () => {
     const vals = readSettingsForm();
-    settingsMsg = { ok: false, message: 'Teste …' };
+    settingsMsg = { ok: false, message: { code: 'settings.testing' } };
     showSettingsKeep(vals);
     let r;
-    try { r = await storage.testGithubConnection(vals); } catch (e) { r = { ok: false, message: (e && e.message) || 'Fehler' }; }
-    settingsMsg = { ok: !!(r && r.ok), message: (r && r.message) || (r && r.ok ? 'Verbindung OK' : 'Fehlgeschlagen') };
+    try { r = await storage.testGithubConnection(vals); } catch (e) { r = { ok: false, ...errObj(e, 'generic') }; }
+    settingsMsg = { ok: !!(r && r.ok), message: errObj(r || {}, r && r.ok ? 'gh.okPlain' : 'generic') };
     if (screen === 'settings') showSettingsKeep(vals);
   },
   'settings-save': () => {
     const vals = readSettingsForm();
     if (vals.iceServersJson.trim()) {
-      try { JSON.parse(vals.iceServersJson); } catch (e) { ui.toast('TURN/ICE-JSON ist ungültig', 'warn'); return; }
+      try { JSON.parse(vals.iceServersJson); } catch (e) { ui.toast(t('err.iceInvalid'), 'warn'); return; }
     }
     settings = storage.saveSettings(vals);
-    ui.toast('Gespeichert', 'good');
+    ui.toast(t('toast.saved'), 'good');
     if (settings.githubToken && storage.flushPending) storage.flushPending().catch(() => {});
     showStart();
   }
@@ -894,7 +907,54 @@ window.addEventListener('popstate', () => {
 });
 
 // ---------- Start ----------
+// ---------- Sprache ----------
+// Fehler/Meldung als übersetzbares Objekt {code, params, message}: code → i18n 'err.<code>', message = Klartext-Fallback
+function errObj(e, fallbackCode) {
+  if (!e) return { code: fallbackCode };
+  if (typeof e === 'string') return { message: e };
+  const o = { code: e.code || fallbackCode, params: e.params, message: e.message || e.error || '' };
+  return o;
+}
+
+function changeLang(lang) {
+  if (!LANGS.includes(lang)) return;
+  // Eingaben des aktuellen Bildschirms nicht verlieren
+  const keepSettings = screen === 'settings' ? readSettingsForm() : null;
+  if (screen === 'join') {
+    const ci = document.getElementById('in-code');
+    if (ci) joinState.code = net.normalizeRoomCode(ci.value).slice(0, 5);
+  }
+  const ni = document.getElementById('in-name');
+  if (ni) saveName(ni.value);
+  settings = storage.saveSettings({ lang });
+  setLang(lang);
+  applyStatic();
+  rerenderScreen(keepSettings);
+}
+
+/** Zeichnet den aktuellen Bildschirm in der neuen Sprache neu (auch mitten im Spiel). */
+function rerenderScreen(keepSettings) {
+  switch (screen) {
+    case 'start': ui.startScreen({ name: settings.playerName || '', pending: storage.getPending ? storage.getPending().length : 0 }); break;
+    case 'solo': ui.soloSetup({ bots: soloBots }); break;
+    case 'join': ui.joinScreen({ code: joinState.code, name: settings.playerName || '', status: joinState.status, error: joinState.error }); break;
+    case 'settings': ui.settingsScreen({ s: { ...settings, ...(keepSettings || {}) }, testMsg: settingsMsg?.message, testOk: settingsMsg?.ok }); break;
+    case 'rules': ui.rulesScreen(); break;
+    case 'board': if (boardView) ui.leaderboard(boardView); break;
+    case 'lobby': renderHostLobby(); break;
+    case 'clientLobby': renderClientLobby(); break;
+    case 'table': rerender(); break;
+    case 'end': if (endView) {
+      const { result, meName, canRestart, noteKey } = endView;
+      showRoundEnd(result, meName, canRestart, noteKey);
+    } break;
+    default: break;
+  }
+}
+
 function boot() {
+  setLang(settings.lang);
+  applyStatic();
   try { history.replaceState({ ff: 'root' }, ''); } catch (e) { /* egal */ }
   const params = new URLSearchParams(location.search);
   const raum = params.get('raum');

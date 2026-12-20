@@ -142,3 +142,24 @@ test('Simulation: 300 komplette Bot-Spiele (2–6 Spieler, gemischte Stärken)',
   }
   console.log('Durchschnittliche Aktionen pro Spiel:', (totalTurns / 300).toFixed(1), 'Siege:', wins);
 });
+
+test('schwer liest das strukturierte Log: Farbe, die der Nächste nicht hatte, wird gewünscht', () => {
+  const hand = [{ id: 'wa', color: 'wild', value: 'wild' }, { id: 'r3a', color: 'red', value: '3' },
+    { id: 'g5a', color: 'green', value: '5' }, { id: 'g6a', color: 'green', value: '6' }];
+  const view = {
+    me: 'p0', hand, phase: 'play', direction: 1, currentPlayerId: 'p0', drawnCardId: null,
+    topCard: { id: 'b7a', color: 'blue', value: '7' }, color: 'blue',
+    players: [{ id: 'p0', name: 'A', cardCount: 4 }, { id: 'p1', name: 'B', cardCount: 5 }, { id: 'p2', name: 'C', cardCount: 5 }],
+    log: [
+      { k: 'play', p: { name: 'C', card: { color: 'red', value: '7' } } },
+      { k: 'draws', p: { name: 'B' } },
+      { k: 'play', p: { name: 'C', card: { color: 'blue', value: '7' } } },
+    ],
+    legal: [...['red', 'yellow', 'green', 'blue'].map((c) => ({ type: 'play', cardId: 'wa', chosenColor: c })), { type: 'draw' }],
+  };
+  assert.equal(chooseAction(view, 'schwer', () => 0.5).chosenColor, 'red');
+  // Ohne Log-Hinweis: häufigste eigene Farbe
+  assert.equal(chooseAction({ ...view, log: [] }, 'schwer', () => 0.5).chosenColor, 'green');
+  // Alte Text-Einträge brechen nichts
+  assert.ok(chooseAction({ ...view, log: ['B zieht eine Karte'] }, 'schwer', () => 0.5));
+});

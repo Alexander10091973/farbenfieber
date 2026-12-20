@@ -1,7 +1,6 @@
 // Farbenfieber – Bot-KI. Arbeitet nur auf der geschwärzten Sicht (viewFor).
 import { COLORS, cardPoints } from './engine.js';
 
-const COLOR_WORDS = { Rot: 'red', Gelb: 'yellow', Grün: 'green', Blau: 'blue' };
 const ACTION_VALUES = ['skip', 'reverse', 'draw2', 'wild4'];
 
 function pick(arr, rng) {
@@ -30,15 +29,26 @@ function bestColor(hand, excludeId, avoid) {
   return best;
 }
 
+// Log-Einträge sind strukturiert: {k, p:{name, card, color, ...}} (siehe engine.js)
+function entryOf(line) {
+  return line && typeof line === 'object' ? line : { k: '', p: {} };
+}
+// Farbe, die ein Log-Eintrag ins Spiel bringt (gelegte Farbkarte oder gewählte Farbe), sonst null
+function colorOfEntry(e) {
+  if (e.k === 'play' && e.p?.card && COLORS.includes(e.p.card.color)) return e.p.card.color;
+  if (e.k === 'choose' && COLORS.includes(e.p?.color)) return e.p.color;
+  return null;
+}
+
 // Vermutete Lieblingsfarbe eines Spielers aus dem Log (zuletzt gelegte/gewählte Farbe).
 function guessColorOf(view, playerName) {
   if (!playerName) return null;
-  for (let i = view.log.length - 1; i >= 0; i--) {
-    const line = view.log[i];
-    if (!line.startsWith(playerName + ' ')) continue;
-    const rest = line.slice(playerName.length + 1);
-    const m = /^(?:legt|wählt) (Rot|Gelb|Grün|Blau)\b/.exec(rest);
-    if (m) return COLOR_WORDS[m[1]];
+  const log = Array.isArray(view.log) ? view.log : [];
+  for (let i = log.length - 1; i >= 0; i--) {
+    const e = entryOf(log[i]);
+    if (e.p?.name !== playerName) continue;
+    const c = colorOfEntry(e);
+    if (c) return c;
   }
   return null;
 }
@@ -48,11 +58,12 @@ function colorMissingOf(view, playerName) {
   if (!playerName) return null;
   let color = null;
   let missing = null;
-  for (const line of view.log) {
-    const m = /(?:legt|wählt) (Rot|Gelb|Grün|Blau)\b/.exec(line);
-    if (m) color = COLOR_WORDS[m[1]];
-    if (line === `${playerName} zieht eine Karte`) missing = color;
-    else if (line.startsWith(playerName + ' legt ')) missing = null;
+  for (const line of Array.isArray(view.log) ? view.log : []) {
+    const e = entryOf(line);
+    const c = colorOfEntry(e);
+    if (c) color = c;
+    if (e.k === 'draws' && e.p?.name === playerName) missing = color;
+    else if (e.k === 'play' && e.p?.name === playerName) missing = null;
   }
   return missing;
 }

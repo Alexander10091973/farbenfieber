@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import {
   COLORS, createDeck, createGame, isPlayable, legalActions, applyAction, viewFor, cardPoints,
 } from '../js/engine.js';
+import { logText } from '../js/i18n.js';
+
+// Log ist strukturiert ({k, p}); für lesbare Prüfungen auf Deutsch rendern.
+const L = (st) => st.log.map((e) => logText(e, 'de'));
 
 const P = (n) => ['Mia', 'Tom', 'Ben', 'Lea', 'Max', 'Ida'].slice(0, n).map((name, i) => ({ id: 'p' + i, name, isBot: false }));
 const C = (id, color, value) => ({ id, color, value });
@@ -95,7 +99,7 @@ test('Zahlenkarte legen: Log, Farbe, nächster Spieler, keine Mutation', () => {
   assert.equal(r.state.color, 'red');
   assert.equal(r.state.discard.at(-1).id, 'r1a');
   assert.equal(r.state.turn, s.turn + 1);
-  assert.ok(r.state.log.includes('Mia legt Rot 1'));
+  assert.ok(L(r.state).includes('Mia legt Rot 1'));
   assert.equal(r.events[0].type, 'play');
   assert.equal(total(r.state), 108);
 });
@@ -106,7 +110,7 @@ test('skip: nächster setzt aus', () => {
   assert.ok(r.ok);
   assert.equal(r.state.current, 2);
   assert.ok(r.events.some((e) => e.type === 'skip' && e.playerId === 'p1'));
-  assert.ok(r.state.log.includes('Tom setzt aus'));
+  assert.ok(L(r.state).includes('Tom setzt aus'));
 });
 
 test('reverse mit 3 Spielern: Richtung wechselt', () => {
@@ -138,7 +142,7 @@ test('draw2: nächster zieht 2 und setzt aus', () => {
   assert.equal(r.state.players[1].hand.length, 4);
   assert.equal(r.state.current, 2);
   assert.ok(r.events.some((e) => e.type === 'draw2' && e.playerId === 'p1' && e.count === 2));
-  assert.ok(r.state.log.some((l) => l.startsWith('Tom muss 2 ziehen')));
+  assert.ok(L(r.state).some((l) => l.startsWith('Tom muss 2 ziehen')));
   assert.equal(total(r.state), 108);
 });
 
@@ -156,7 +160,7 @@ test('wild: Farbwahl Pflicht und gültig', () => {
   assert.ok(r.ok);
   assert.equal(r.state.color, 'blue');
   assert.equal(r.state.current, 1);
-  assert.ok(r.state.log.includes('Mia wählt Blau'));
+  assert.ok(L(r.state).includes('Mia wählt Blau'));
   assert.ok(r.events.some((e) => e.type === 'color' && e.color === 'blue'));
   // Danach gilt Blau
   assert.deepEqual(legalActions(r.state, 'p1'), [{ type: 'draw' }]);
@@ -202,7 +206,7 @@ test('Ziehen: spielbare Karte → Phase drawn, nur diese legen oder passen', () 
   assert.equal(viaPass.state.current, 1);
   assert.equal(viaPass.state.players[0].hand.length, 4);
   assert.equal(viaPass.state.drawnCardId, null);
-  assert.ok(viaPass.state.log.includes('Mia passt'));
+  assert.ok(L(viaPass.state).includes('Mia passt'));
 });
 
 test('Ziehen: unspielbare Karte → Zug automatisch vorbei; pass ohne Ziehen verboten', () => {
@@ -215,7 +219,7 @@ test('Ziehen: unspielbare Karte → Zug automatisch vorbei; pass ohne Ziehen ver
   assert.equal(r.state.phase, 'play');
   assert.equal(r.state.current, 1);
   assert.equal(r.state.players[0].hand.length, 3);
-  assert.ok(r.state.log.includes('Mia zieht eine Karte'));
+  assert.ok(L(r.state).includes('Mia zieht eine Karte'));
   assert.deepEqual(r.events, [{ type: 'draw', playerId: 'p0', count: 1 }]);
 });
 
@@ -284,7 +288,7 @@ test('Rundenende: Punkte = Summe der anderen Hände, Phase over, +2 wird noch au
   assert.equal(r.state.scores.p1, 0);
   assert.deepEqual(r.state.handPoints, { p0: 0, p1: 58, p2: 29 });
   assert.ok(r.events.some((e) => e.type === 'win' && e.playerId === 'p0' && e.points === 87));
-  assert.ok(r.state.log.at(-1).includes('Mia gewinnt'));
+  assert.ok(L(r.state).at(-1).includes('Mia gewinnt'));
   assert.deepEqual(legalActions(r.state, 'p1'), []);
   assert.deepEqual(legalActions(r.state, 'p0'), []);
   assert.equal(applyAction(r.state, 'p1', { type: 'draw' }).ok, false);
@@ -308,6 +312,7 @@ test('Illegale Züge werden abgelehnt, State unverändert', () => {
     const r = applyAction(s, pid, a);
     assert.equal(r.ok, false, JSON.stringify([pid, a]));
     assert.equal(typeof r.error, 'string');
+    assert.equal(typeof r.code, 'string');
     assert.deepEqual(r.events, []);
     assert.equal(r.state, s);
   }
@@ -365,4 +370,35 @@ test('Log enthält höchstens 30 Einträge', () => {
     s = applyAction(s, pid, a).state;
     assert.ok(s.log.length <= 30);
   }
+});
+
+test('Log ist sprachneutral: strukturierte Einträge ohne Texte', () => {
+  const s = setup(3, [[C('wa'), C('b2a'), C('b3a')], [C('g1a'), C('g2a')], [C('y1a'), C('y2a')]], C('r7a'));
+  const r = applyAction(s, 'p0', { type: 'play', cardId: 'wa', chosenColor: 'green' });
+  assert.ok(r.ok);
+  const tail = r.state.log.slice(-2);
+  assert.deepEqual(tail, [
+    { k: 'play', p: { name: 'Mia', card: { color: 'wild', value: 'wild' } } },
+    { k: 'choose', p: { name: 'Mia', color: 'green' } },
+  ]);
+  const g = createGame({ players: P(2), seed: 5 });
+  assert.equal(g.log[0].k, 'start');
+  assert.ok(g.log[0].p.card && g.log[0].p.card.value);
+  assert.deepEqual(g.log[1], { k: 'begins', p: { name: 'Mia' } });
+  for (const e of [...g.log, ...r.state.log]) {
+    assert.equal(typeof e.k, 'string');
+    assert.deepEqual(JSON.parse(JSON.stringify(e)), e);
+  }
+  // Jede Sprache rendert denselben Eintrag selbst
+  assert.equal(logText(tail[1], 'de'), 'Mia wählt Grün');
+  assert.equal(logText(tail[1], 'en'), 'Mia picks Green');
+  assert.equal(logText(tail[1], 'it'), 'Mia sceglie Verde');
+  assert.equal(logText({ k: 'play', p: { name: 'Tom', card: { color: 'red', value: 'skip' } } }, 'en'), 'Tom plays Red Skip');
+});
+
+test('Fehler haben Codes', () => {
+  const s = setup(2, [[C('wa'), C('b2a')], [C('g1a')]], C('r7a'));
+  assert.equal(applyAction(s, 'p1', { type: 'draw' }).code, 'notYourTurn');
+  assert.equal(applyAction(s, 'p0', { type: 'play', cardId: 'b2a' }).code, 'cardDoesNotFit');
+  assert.equal(applyAction(s, 'p0', { type: 'play', cardId: 'wa' }).code, 'chooseColor');
 });

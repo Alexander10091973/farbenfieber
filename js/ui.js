@@ -1,9 +1,8 @@
 // Farbenfieber – Oberfläche (reines Rendering, keine Spiellogik)
-// Ereignisse werden per data-act="..." an app.js delegiert.
+// Ereignisse werden per data-act="..." an app.js delegiert. Alle Texte über i18n.js (t()).
+import { t, tn, cardName, colorName, levelName, logText, errText, getLang, locale, LANGS, langName } from './i18n.js';
 
-export const COLOR_NAMES = { red: 'Rot', yellow: 'Gelb', green: 'Grün', blue: 'Blau', wild: 'Bunt' };
 export const COLOR_VARS = { red: 'var(--red)', yellow: 'var(--yellow)', green: 'var(--green)', blue: 'var(--blue)', wild: '#888' };
-export const LEVEL_NAMES = { leicht: 'Leicht', mittel: 'Mittel', schwer: 'Schwer' };
 const AVATAR_COLORS = ['#e5484d', '#f59e0b', '#30a46c', '#3e7bfa', '#a855f7', '#ec4899', '#14b8a6', '#64748b'];
 
 const $ = (sel) => document.querySelector(sel);
@@ -51,17 +50,20 @@ export function cardHTML(card, extra = '') {
     const s = symbol(value);
     center = `<div class="badge">${value === 'draw2' ? `<span class="sym-small">${s}</span>` : s}</div>`;
   }
-  const label = cardLabel(card);
+  const label = cardName(card);
   return `<div class="card ${isWild ? 'wild' : esc(color)} ${extra}" role="img" aria-label="${esc(label)}">
     <span class="corner tl">${corner}</span>${center}<span class="corner br">${corner}</span></div>`;
 }
 
 export function cardBack(extra = '') { return cardHTML(null, extra); }
 
-export function cardLabel(card) {
-  if (!card) return 'Karte';
-  const v = { skip: 'Aussetzen', reverse: 'Richtungswechsel', draw2: '+2', wild: 'Farbwahl', wild4: '+4 Farbwahl' }[card.value] || card.value;
-  return card.color === 'wild' ? v : `${COLOR_NAMES[card.color] || ''} ${v}`;
+export function cardLabel(card) { return card ? cardName(card) : t('card.generic'); }
+
+// Sprachwahl: kleine Knöpfe „DE | EN | IT“
+export function langPicker(extra = '') {
+  const cur = getLang();
+  return `<div class="lang-pick ${extra}" role="group" aria-label="${esc(t('settings.language'))}">${LANGS.map((l) =>
+    `<button class="${l === cur ? 'on' : ''}" data-act="set-lang" data-lang="${l}" lang="${l}" aria-pressed="${l === cur}" aria-label="${esc(langName(l))}">${l.toUpperCase()}</button>`).join('<span aria-hidden="true">|</span>')}</div>`;
 }
 
 // ---------- Grundgerüst ----------
@@ -71,7 +73,7 @@ export function render(html) {
 }
 
 function topbar(title, backAct = 'go-start') {
-  return `<div class="topbar"><button class="back" data-act="${backAct}" aria-label="Zurück">‹</button><h2>${esc(title)}</h2></div>`;
+  return `<div class="topbar"><button class="back" data-act="${backAct}" aria-label="${esc(t('common.back'))}">‹</button><h2>${esc(title)}</h2></div>`;
 }
 
 const SWIRL_SVG = `<svg class="swirl" viewBox="0 0 100 100" aria-hidden="true">
@@ -85,43 +87,45 @@ const SWIRL_SVG = `<svg class="swirl" viewBox="0 0 100 100" aria-hidden="true">
 // ---------- Start ----------
 export function startScreen({ name, pending }) {
   render(`<div class="screen"><div class="wrap">
-    <div class="logo">${SWIRL_SVG}<h1>Farbenfieber</h1><p>Das bunte Ablegespiel</p></div>
-    <label class="field"><span>Dein Name</span>
-      <input id="in-name" type="text" maxlength="16" autocomplete="nickname" placeholder="z. B. Papa" value="${esc(name)}"></label>
-    <button class="btn primary" data-act="go-solo"><span class="ico">🤖</span> Allein gegen Bots</button>
-    <button class="btn blue" data-act="go-host"><span class="ico">📡</span> Spiel eröffnen</button>
-    <button class="btn green" data-act="go-join"><span class="ico">🔗</span> Spiel beitreten</button>
+    ${langPicker('corner')}
+    <div class="logo">${SWIRL_SVG}<h1>Farbenfieber</h1><p>${esc(t('start.tagline'))}</p></div>
+    <label class="field"><span>${esc(t('common.yourName'))}</span>
+      <input id="in-name" type="text" maxlength="16" autocomplete="nickname" placeholder="${esc(t('start.namePlaceholder'))}" value="${esc(name)}"></label>
+    <button class="btn primary" data-act="go-solo"><span class="ico">🤖</span> ${esc(t('start.solo'))}</button>
+    <button class="btn blue" data-act="go-host"><span class="ico">📡</span> ${esc(t('start.host'))}</button>
+    <button class="btn green" data-act="go-join"><span class="ico">🔗</span> ${esc(t('start.join'))}</button>
     <div class="grid2" style="margin-top:6px">
-      <button class="btn" data-act="go-board">🏆 Bestenliste</button>
-      <button class="btn" data-act="go-settings">⚙️ Einstellungen</button>
+      <button class="btn" data-act="go-board">🏆 ${esc(t('start.board'))}</button>
+      <button class="btn" data-act="go-settings">⚙️ ${esc(t('start.settings'))}</button>
     </div>
-    <button class="btn ghost" data-act="go-rules" style="margin-top:10px">📖 Regeln</button>
-    ${pending ? `<p class="small muted" style="text-align:center">${pending} Ergebnis(se) warten auf Upload</p>` : ''}
+    <button class="btn ghost" data-act="go-rules" style="margin-top:10px">📖 ${esc(t('start.rules'))}</button>
+    ${pending ? `<p class="small muted" style="text-align:center">${esc(tn('start.pending', pending))}</p>` : ''}
   </div></div>`);
 }
 
 // ---------- Solo-Setup ----------
+const LEVELS = ['leicht', 'mittel', 'schwer'];
 export function soloSetup({ bots }) {
   const rows = bots.map((b, i) => `<div class="bot-row">
       <div class="top">${avatar(b.name)}<span class="name" style="flex:1">${esc(b.name)}</span>
-        <button class="iconbtn" data-act="solo-rename" data-i="${i}" aria-label="Neuer Name">🎲</button></div>
-      <div class="seg">${['leicht', 'mittel', 'schwer'].map((l) =>
-        `<button class="${b.botLevel === l ? 'on' : ''}" data-act="solo-level" data-i="${i}" data-level="${l}">${LEVEL_NAMES[l]}</button>`).join('')}</div>
+        <button class="iconbtn" data-act="solo-rename" data-i="${i}" aria-label="${esc(t('solo.rename'))}">🎲</button></div>
+      <div class="seg">${LEVELS.map((l) =>
+        `<button class="${b.botLevel === l ? 'on' : ''}" data-act="solo-level" data-i="${i}" data-level="${l}">${esc(levelName(l))}</button>`).join('')}</div>
     </div>`).join('');
   render(`<div class="screen"><div class="wrap">
-    ${topbar('Allein gegen Bots')}
+    ${topbar(t('start.solo'))}
     <div class="panel">
-      <p class="muted" style="text-align:center;margin:0">Anzahl Bots</p>
+      <p class="muted" style="text-align:center;margin:0">${esc(t('solo.botCount'))}</p>
       <div class="stepper">
-        <button data-act="solo-minus" aria-label="Weniger" ${bots.length <= 1 ? 'disabled' : ''}>−</button>
+        <button data-act="solo-minus" aria-label="${esc(t('solo.fewer'))}" ${bots.length <= 1 ? 'disabled' : ''}>−</button>
         <span class="num">${bots.length}</span>
-        <button data-act="solo-plus" aria-label="Mehr" ${bots.length >= 5 ? 'disabled' : ''}>+</button>
+        <button data-act="solo-plus" aria-label="${esc(t('solo.more'))}" ${bots.length >= 5 ? 'disabled' : ''}>+</button>
       </div>
-      <div class="seg">${['leicht', 'mittel', 'schwer'].map((l) =>
-        `<button data-act="solo-all" data-level="${l}">Alle ${LEVEL_NAMES[l].toLowerCase()}</button>`).join('')}</div>
+      <div class="seg">${LEVELS.map((l) =>
+        `<button data-act="solo-all" data-level="${l}">${esc(t('solo.all.' + l))}</button>`).join('')}</div>
     </div>
     <div class="panel">${rows}</div>
-    <button class="btn primary sticky-bottom" data-act="solo-start">▶ Los geht's</button>
+    <button class="btn primary sticky-bottom" data-act="solo-start">▶ ${esc(t('solo.start'))}</button>
   </div></div>`);
 }
 
@@ -129,14 +133,14 @@ export function soloSetup({ bots }) {
 function seatList(seats, { hostId, canEdit, myId }) {
   return `<ul class="list">${seats.map((s) => {
     const tags = [];
-    if (s.id === hostId) tags.push('<span class="tag host">Host</span>');
-    if (s.id === myId) tags.push('<span class="tag">Du</span>');
-    if (s.isBot) tags.push(`<span class="tag">Bot · ${esc(LEVEL_NAMES[s.botLevel] || s.botLevel || '')}</span>`);
-    else if (s.id !== hostId) tags.push(s.connected === false ? '<span class="tag off">offline</span>' : '<span class="tag on">online</span>');
+    if (s.id === hostId) tags.push(`<span class="tag host">${esc(t('lobby.host'))}</span>`);
+    if (s.id === myId) tags.push(`<span class="tag">${esc(t('common.you'))}</span>`);
+    if (s.isBot) tags.push(`<span class="tag">${esc(t('common.bot'))} · ${esc(levelName(s.botLevel))}</span>`);
+    else if (s.id !== hostId) tags.push(s.connected === false ? `<span class="tag off">${esc(t('common.offline'))}</span>` : `<span class="tag on">${esc(t('common.online'))}</span>`);
     const rm = canEdit && s.id !== hostId
-      ? `<button class="iconbtn" data-act="lobby-remove" data-id="${esc(s.id)}" aria-label="Entfernen">✕</button>` : '';
+      ? `<button class="iconbtn" data-act="lobby-remove" data-id="${esc(s.id)}" aria-label="${esc(t('lobby.remove'))}">✕</button>` : '';
     const lvl = canEdit && s.isBot
-      ? `<button class="iconbtn" data-act="lobby-botlevel" data-id="${esc(s.id)}" aria-label="Stärke ändern">⚡</button>` : '';
+      ? `<button class="iconbtn" data-act="lobby-botlevel" data-id="${esc(s.id)}" aria-label="${esc(t('lobby.changeLevel'))}">⚡</button>` : '';
     return `<li>${avatar(s.name)}<span class="name">${esc(s.name)}</span>${tags.join('')}${lvl}${rm}</li>`;
   }).join('')}</ul>`;
 }
@@ -144,68 +148,61 @@ function seatList(seats, { hostId, canEdit, myId }) {
 export function hostLobby({ code, seats, hostId, status, canShare }) {
   const full = seats.length >= 6;
   render(`<div class="screen"><div class="wrap">
-    ${topbar('Spiel eröffnen', 'leave-room')}
+    ${topbar(t('start.host'), 'leave-room')}
     <div class="panel" style="text-align:center">
-      <p class="muted" style="margin:0">Raumcode</p>
+      <p class="muted" style="margin:0">${esc(t('lobby.roomCode'))}</p>
       <div class="roomcode">${code ? esc(code) : '· · · · ·'}</div>
       <p class="small ${status === 'error' ? 'err' : 'muted'}">${esc(statusText(status))}</p>
       <div class="row">
-        <button class="btn blue small" data-act="lobby-share" ${code ? '' : 'disabled'}>${canShare ? '📤 Teilen' : '📋 Link kopieren'}</button>
-        <button class="btn small" data-act="lobby-copycode" ${code ? '' : 'disabled'}>Code kopieren</button>
+        <button class="btn blue small" data-act="lobby-share" ${code ? '' : 'disabled'}>${canShare ? '📤 ' + esc(t('lobby.share')) : '📋 ' + esc(t('lobby.copyLink'))}</button>
+        <button class="btn small" data-act="lobby-copycode" ${code ? '' : 'disabled'}>${esc(t('lobby.copyCode'))}</button>
       </div>
     </div>
     <div class="panel">
-      <div class="row" style="margin-bottom:6px"><h3 style="flex:1;margin:0">Spieler (${seats.length}/6)</h3></div>
+      <div class="row" style="margin-bottom:6px"><h3 style="flex:1;margin:0">${esc(t('lobby.players', { n: seats.length }))}</h3></div>
       ${seatList(seats, { hostId, canEdit: true, myId: hostId })}
       <div class="row" style="margin-top:10px">
-        <button class="btn small" data-act="lobby-addbot" ${full ? 'disabled' : ''}>＋ Bot hinzufügen</button>
+        <button class="btn small" data-act="lobby-addbot" ${full ? 'disabled' : ''}>＋ ${esc(t('lobby.addBot'))}</button>
       </div>
     </div>
-    <button class="btn primary sticky-bottom" data-act="lobby-start" ${seats.length >= 2 && code ? '' : 'disabled'}>▶ Spiel starten</button>
-    <p class="small muted" style="text-align:center">Mitspieler öffnen den Link oder geben den Code unter „Spiel beitreten“ ein. Funktioniert über WLAN und Mobilfunk.</p>
+    ${!code ? `<p class="hint center">${esc(t('lobby.connectingServer'))}</p>` : seats.length < 2 ? `<p class="hint center">${esc(t('lobby.needMore'))}</p>` : ''}
+    <button class="btn primary sticky-bottom" data-act="lobby-start" ${seats.length >= 2 && code ? '' : 'disabled'}>▶ ${esc(t('lobby.start'))}</button>
+    <p class="small muted" style="text-align:center">${esc(t('lobby.howto'))}</p>
   </div></div>`);
 }
 
 function statusText(status) {
-  return ({
-    starting: 'Raum wird eröffnet …',
-    open: 'Raum offen – warte auf Mitspieler',
-    connecting: 'Verbinde …',
-    connected: 'Verbunden',
-    reconnecting: 'Verbindung wird wiederhergestellt …',
-    closed: 'Verbindung beendet',
-    error: 'Verbindungsfehler'
-  })[status] || '';
+  return status ? t('status.' + status, null, '') : '';
 }
 
 // ---------- Beitreten ----------
 export function joinScreen({ code, name, status, error }) {
   const busy = status === 'connecting';
   render(`<div class="screen"><div class="wrap">
-    ${topbar('Spiel beitreten')}
+    ${topbar(t('start.join'))}
     <div class="panel">
-      <label class="field"><span>Dein Name</span>
-        <input id="in-name" type="text" maxlength="16" autocomplete="nickname" value="${esc(name)}" placeholder="Dein Name"></label>
-      <label class="field"><span>Raumcode</span>
+      <label class="field"><span>${esc(t('common.yourName'))}</span>
+        <input id="in-name" type="text" maxlength="16" autocomplete="nickname" value="${esc(name)}" placeholder="${esc(t('common.yourName'))}"></label>
+      <label class="field"><span>${esc(t('lobby.roomCode'))}</span>
         <input id="in-code" class="code-input" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(code)}" placeholder="ABCDE"></label>
-      ${error ? `<p class="err small">${esc(error)}</p>` : ''}
+      ${error ? `<p class="err small">${esc(errText(error))}</p>` : ''}
       ${status ? `<p class="small muted">${esc(statusText(status))}</p>` : ''}
-      <button class="btn green" data-act="join-go" ${busy ? 'disabled' : ''}>${busy ? 'Verbinde …' : 'Beitreten'}</button>
+      <button class="btn green" data-act="join-go" ${busy ? 'disabled' : ''}>${esc(busy ? t('status.connecting') : t('join.go'))}</button>
     </div>
   </div></div>`);
 }
 
 export function clientLobby({ code, players, hostName, myId, status }) {
   render(`<div class="screen"><div class="wrap">
-    ${topbar('Warteraum', 'leave-room')}
+    ${topbar(t('lobby.waitingRoom'), 'leave-room')}
     <div class="panel" style="text-align:center">
-      <p class="muted" style="margin:0">Raum</p>
+      <p class="muted" style="margin:0">${esc(t('lobby.room'))}</p>
       <div class="roomcode">${esc(code)}</div>
-      <p class="small muted">${hostName ? `Host: ${esc(hostName)} · ` : ''}${esc(statusText(status))}</p>
+      <p class="small muted">${hostName ? `${esc(t('lobby.hostIs', { name: hostName }))} · ` : ''}${esc(statusText(status))}</p>
     </div>
-    <div class="panel"><h3>Spieler (${players.length}/6)</h3>
+    <div class="panel"><h3>${esc(t('lobby.players', { n: players.length }))}</h3>
       ${seatList(players, { hostId: players[0]?.id, canEdit: false, myId })}</div>
-    <p class="muted" style="text-align:center">Warte, bis der Host das Spiel startet …</p>
+    <p class="muted" style="text-align:center">${esc(t('lobby.waitForHost'))}</p>
   </div></div>`);
 }
 
@@ -239,15 +236,15 @@ export function tableScreen(view, opts = {}) {
   const offline = opts.offline || new Set();
 
   const oppHTML = opps.map((p, i) => {
-    const t = opps.length > 1 ? Math.sin(Math.PI * (i + 0.5) / opps.length) : 1;
-    const dy = Math.round((1 - t) * 26);
+    const tt = opps.length > 1 ? Math.sin(Math.PI * (i + 0.5) / opps.length) : 1;
+    const dy = Math.round((1 - tt) * 26);
     const cls = ['opp', p.id === view.currentPlayerId ? 'current' : '', offline.has(p.id) ? 'offline' : ''].join(' ');
     return `<div class="${cls}" style="margin-top:${dy}px">
-      ${p.cardCount === 1 ? '<span class="badge-last">Letzte!</span>' : ''}
+      ${p.cardCount === 1 ? `<span class="badge-last">${esc(t('table.lastBadge'))}</span>` : ''}
       ${avatar(p.name)}
       <span class="oname">${esc(p.name)}</span>
       <span class="ocards">${cardBack('sm')}${p.cardCount}</span>
-      ${p.isBot ? '<span class="bot-ico">Bot</span>' : ''}${offline.has(p.id) ? '<span class="badge-off">offline</span>' : ''}
+      ${p.isBot ? `<span class="bot-ico">${esc(t('common.bot'))}</span>` : ''}${offline.has(p.id) ? `<span class="badge-off">${esc(t('common.offline'))}</span>` : ''}
     </div>`;
   }).join('');
 
@@ -268,43 +265,45 @@ export function tableScreen(view, opts = {}) {
   let hint;
   if (view.phase === 'over') {
     const w = view.players.find((p) => p.id === view.winnerId);
-    hint = w ? `${esc(w.id === me ? 'Du hast' : w.name + ' hat')} gewonnen!` : 'Runde beendet';
+    hint = esc(w ? (w.id === me ? t('table.youWon') : t('table.playerWon', { name: w.name })) : t('table.roundOver'));
   } else if (isMyTurn) {
-    hint = view.phase === 'drawn' ? 'Gezogene Karte legen oder behalten' : 'Du bist dran!';
+    hint = esc(view.phase === 'drawn' ? t('table.drawnHint') : t('table.yourTurn'));
   } else {
-    hint = current ? `${esc(current.name)} ist dran …` : '';
+    hint = current ? esc(t('table.othersTurn', { name: current.name })) : '';
   }
-  const lastLog = (view.log && view.log.length) ? view.log[view.log.length - 1] : '';
+  const lastLog = (view.log && view.log.length) ? logText(view.log[view.log.length - 1]) : '';
   const showLastHint = isMyTurn && hand.length === 2 && playableIds.size > 0;
   const meP = view.players[myIdx];
+  const meName = meP?.name || t('common.me');
 
   app.innerHTML = `<div class="table">
     <div class="table-head">
-      <button class="iconbtn" data-act="table-menu" aria-label="Menü">☰</button>
+      <button class="iconbtn" data-act="table-menu" aria-label="${esc(t('table.menu'))}">☰</button>
       <div class="info">${esc(opts.title || '')}</div>
-      <button class="iconbtn" data-act="toggle-sound" aria-label="Ton">${opts.sound ? '🔊' : '🔇'}</button>
+      <button class="iconbtn lang-btn" data-act="cycle-lang" aria-label="${esc(t('settings.language'))}">${getLang().toUpperCase()}</button>
+      <button class="iconbtn" data-act="toggle-sound" aria-label="${esc(t('table.sound'))}">${opts.sound ? '🔊' : '🔇'}</button>
     </div>
     <div class="opponents">${oppHTML}</div>
     <div class="center-area">
       <div class="piles">
         <div class="dir" aria-hidden="true"></div>
-        <button class="pile-draw ${canDraw ? 'can' : ''}" data-act="draw" aria-label="Karte ziehen" ${canDraw ? '' : 'aria-disabled="true"'}>
-          ${cardBack()}<span class="count">${view.drawPileCount} Karten</span></button>
+        <button class="pile-draw ${canDraw ? 'can' : ''}" data-act="draw" aria-label="${esc(t('table.drawCard'))}" ${canDraw ? '' : 'aria-disabled="true"'}>
+          ${cardBack()}<span class="count">${esc(tn('common.cards', view.drawPileCount))}</span></button>
         <div class="pile-discard" style="--cc:${cc}"><div class="ring"></div>${top ? cardHTML(top, fresh) : cardBack()}</div>
       </div>
       <div class="status-line">
-        <span class="color-chip" style="--cc:${cc}"><i></i>${esc(COLOR_NAMES[view.color] || '')}</span>
-        <span class="dir-ind ${view.direction === -1 ? 'ccw' : 'cw'}" title="Spielrichtung">${view.direction === -1 ? '↺' : '↻'}</span>
-        <span class="small muted">${view.direction === -1 ? 'gegen den Uhrzeigersinn' : 'im Uhrzeigersinn'}</span>
+        <span class="color-chip" style="--cc:${cc}"><i></i>${esc(view.color ? colorName(view.color) : '')}</span>
+        <span class="dir-ind ${view.direction === -1 ? 'ccw' : 'cw'}" title="${esc(t('table.direction'))}">${view.direction === -1 ? '↺' : '↻'}</span>
+        <span class="small muted">${esc(view.direction === -1 ? t('table.ccw') : t('table.cw'))}</span>
       </div>
       <div class="turn-hint ${isMyTurn ? 'mine' : ''}">${hint}</div>
       <div class="log-line">${esc(lastLog)}</div>
     </div>
     <div class="me-bar ${isMyTurn ? 'current' : ''}">
-      ${avatar(meP?.name || 'Ich')}
-      <span class="me-name">${esc(meP?.name || 'Ich')} · ${hand.length} ${hand.length === 1 ? 'Karte' : 'Karten'}</span>
-      ${canPass ? '<button class="btn-keep" data-act="pass">Behalten</button>' : ''}
-      <button class="btn-last ${opts.lastOn ? 'on' : ''} ${showLastHint ? 'hint' : ''}" data-act="toggle-last" aria-pressed="${opts.lastOn ? 'true' : 'false'}">Letzte Karte!</button>
+      ${avatar(meName)}
+      <span class="me-name">${esc(meName)} · ${esc(tn('common.cards', hand.length))}</span>
+      ${canPass ? `<button class="btn-keep" data-act="pass">${esc(t('table.keep'))}</button>` : ''}
+      <button class="btn-last ${opts.lastOn ? 'on' : ''} ${showLastHint ? 'hint' : ''}" data-act="toggle-last" aria-pressed="${opts.lastOn ? 'true' : 'false'}">${esc(t('table.lastCard'))}</button>
     </div>
     <div class="hand ${hand.length <= 5 ? 'few' : ''}">${handHTML}</div>
   </div>`;
@@ -324,111 +323,108 @@ export function tableScreen(view, opts = {}) {
 export function roundEnd({ rows, winnerName, winnerPoints, iWon, canRestart, note }) {
   render(`<div class="screen"><div class="wrap">
     <div class="trophy">${iWon ? '🏆' : '🎉'}</div>
-    <h2 class="end-title">${iWon ? 'Du hast gewonnen!' : `${esc(winnerName)} gewinnt!`}</h2>
-    <p class="muted" style="text-align:center">+${winnerPoints} Punkte</p>
+    <h2 class="end-title">${esc(iWon ? t('table.youWon') : t('end.winner', { name: winnerName }))}</h2>
+    <p class="muted" style="text-align:center">${esc(t('end.points', { points: winnerPoints }))}</p>
     <div class="panel"><ul class="list ranking">${rows.map((r, i) => `<li class="${r.winner ? 'win' : ''}">
         <span style="width:22px;text-align:center;font-weight:800">${i + 1}.</span>
-        ${avatar(r.name)}<span class="name">${esc(r.name)}${r.me ? ' (Du)' : ''}${r.isBot ? ' <span class="tag">Bot</span>' : ''}</span>
-        <span class="small muted">${r.winner ? '' : `${r.cards} ${r.cards === 1 ? 'Karte' : 'Karten'} · `}</span>
+        ${avatar(r.name)}<span class="name">${esc(r.name)}${r.me ? ` (${esc(t('common.you'))})` : ''}${r.isBot ? ` <span class="tag">${esc(t('common.bot'))}</span>` : ''}</span>
+        <span class="small muted">${r.winner ? '' : `${esc(tn('common.cards', r.cards))} · `}</span>
         <span class="pts">${r.winner ? `+${winnerPoints}` : r.points}</span></li>`).join('')}</ul>
-      <p class="small muted" style="margin:8px 0 0">Punkte = Wert der Handkarten. Der Gewinner bekommt die Summe aller anderen.</p>
+      <p class="small muted" style="margin:8px 0 0">${esc(t('end.explain'))}</p>
     </div>
     ${note ? `<p class="small muted" style="text-align:center">${esc(note)}</p>` : ''}
-    <button class="btn primary" data-act="again" ${canRestart ? '' : 'disabled'}>${canRestart ? '🔁 Nochmal' : 'Warte auf Host …'}</button>
-    <button class="btn" data-act="end-menu">Menü</button>
+    <button class="btn primary" data-act="again" ${canRestart ? '' : 'disabled'}>${esc(canRestart ? '🔁 ' + t('end.again') : t('end.waitHost'))}</button>
+    <button class="btn" data-act="end-menu">${esc(t('end.menu'))}</button>
   </div></div>`);
 }
 
 // ---------- Bestenliste ----------
 export function leaderboard({ tab, stats, loading, error, recent, myName }) {
   let body;
-  if (loading) body = '<p class="muted" style="text-align:center">Lade Ergebnisse von GitHub …</p>';
-  else if (error) body = `<p class="err">${esc(error)}</p>`;
-  else if (!stats || !stats.length) body = '<p class="muted" style="text-align:center">Noch keine Ergebnisse.</p>';
+  if (loading) body = `<p class="muted" style="text-align:center">${esc(t('board.loading'))}</p>`;
+  else if (error) body = `<p class="err">${esc(errText(error))}</p>`;
+  else if (!stats || !stats.length) body = `<p class="muted" style="text-align:center">${esc(t('board.empty'))}</p>`;
   else {
-    body = `<table class="stats"><thead><tr><th>#</th><th>Name</th><th>Spiele</th><th>Siege</th><th>Punkte</th><th>Quote</th></tr></thead><tbody>
+    body = `<table class="stats"><thead><tr><th>#</th><th>${esc(t('board.name'))}</th><th>${esc(t('board.games'))}</th><th>${esc(t('board.wins'))}</th><th>${esc(t('board.points'))}</th><th>${esc(t('board.rate'))}</th></tr></thead><tbody>
       ${stats.map((s, i) => `<tr class="${s.name === myName ? 'me' : ''}"><td>${i + 1}</td><td>${esc(s.name)}</td><td>${s.games}</td><td>${s.wins}</td><td>${s.points}</td><td>${Math.round((s.winRate || 0) * (s.winRate > 1 ? 1 : 100))}%</td></tr>`).join('')}
     </tbody></table>`;
   }
-  const recentHTML = recent && recent.length ? `<div class="panel"><h3>Letzte Spiele</h3><ul class="list">
-    ${recent.map((r) => `<li><span class="name">${esc(fmtDate(r.date))} · ${r.mode === 'online' ? 'Online' : 'Solo'}<br>
+  const recentHTML = recent && recent.length ? `<div class="panel"><h3>${esc(t('board.recent'))}</h3><ul class="list">
+    ${recent.map((r) => `<li><span class="name">${esc(fmtDate(r.date))} · ${esc(r.mode === 'online' ? t('board.online') : t('board.solo'))}<br>
       <span class="small muted">${esc((r.players || []).map((p) => p.name).join(', '))}</span></span>
       <span class="tag host">🏆 ${esc(r.winner)} +${r.winnerPoints}</span></li>`).join('')}</ul></div>` : '';
   render(`<div class="screen"><div class="wrap">
-    ${topbar('Bestenliste')}
+    ${topbar(t('start.board'))}
     <div class="seg tabs">
-      <button class="${tab === 'local' ? 'on' : ''}" data-act="board-tab" data-tab="local">Lokal</button>
+      <button class="${tab === 'local' ? 'on' : ''}" data-act="board-tab" data-tab="local">${esc(t('board.local'))}</button>
       <button class="${tab === 'github' ? 'on' : ''}" data-act="board-tab" data-tab="github">GitHub</button>
     </div>
     <div class="panel">${body}</div>
-    ${tab === 'github' && !loading ? '<button class="btn small" data-act="board-reload" style="margin:0 auto 12px">↻ Neu laden</button>' : ''}
+    ${tab === 'github' && !loading ? `<button class="btn small" data-act="board-reload" style="margin:0 auto 12px">↻ ${esc(t('board.reload'))}</button>` : ''}
     ${recentHTML}
   </div></div>`);
 }
 
 function fmtDate(iso) {
   try {
-    return new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return new Date(iso).toLocaleString(locale(), { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
   } catch (e) { return iso || ''; }
 }
 
 // ---------- Einstellungen ----------
 export function settingsScreen({ s, testMsg, testOk }) {
+  const cur = getLang();
   render(`<div class="screen"><div class="wrap">
-    ${topbar('Einstellungen')}
+    ${topbar(t('start.settings'))}
     <div class="panel">
-      <label class="field"><span>Dein Name</span>
+      <h3>${esc(t('settings.language'))}</h3>
+      <div class="seg">${LANGS.map((l) =>
+        `<button class="${l === cur ? 'on' : ''}" data-act="set-lang" data-lang="${l}" lang="${l}">${esc(langName(l))}</button>`).join('')}</div>
+    </div>
+    <div class="panel">
+      <label class="field"><span>${esc(t('common.yourName'))}</span>
         <input id="set-name" type="text" maxlength="16" value="${esc(s.playerName || '')}"></label>
       <label class="field" style="display:flex;align-items:center;gap:12px;min-height:44px;margin:0">
         <input id="set-sound" type="checkbox" ${s.sound !== false ? 'checked' : ''} style="width:26px;height:26px">
-        <span style="margin:0;color:var(--text);font-size:1rem">Töne an</span></label>
+        <span style="margin:0;color:var(--text);font-size:1rem">${esc(t('settings.sound'))}</span></label>
     </div>
     <div class="panel">
-      <h3>Ergebnisse auf GitHub</h3>
-      <label class="field"><span>GitHub-Token</span>
+      <h3>${esc(t('settings.githubTitle'))}</h3>
+      <label class="field"><span>${esc(t('settings.token'))}</span>
         <input id="set-token" type="password" autocomplete="off" spellcheck="false" value="${esc(s.githubToken || '')}" placeholder="github_pat_…">
-        <div class="help">Fine-grained Token mit Contents: Read and write nur für das Ergebnis-Repo. Der Token bleibt nur auf diesem Gerät.</div></label>
-      <label class="field"><span>Repository (besitzer/name)</span>
+        <div class="help">${esc(t('settings.tokenHelp'))}</div></label>
+      <label class="field"><span>${esc(t('settings.repo'))}</span>
         <input id="set-repo" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" value="${esc(s.githubRepo || '')}"></label>
-      <button class="btn small" data-act="settings-test">Verbindung testen</button>
-      ${testMsg ? `<p class="small ${testOk ? 'okc' : 'err'}" style="margin-top:10px">${esc(testMsg)}</p>` : ''}
+      <button class="btn small" data-act="settings-test">${esc(t('settings.test'))}</button>
+      ${testMsg ? `<p class="small ${testOk ? 'okc' : 'err'}" style="margin-top:10px">${esc(errText(testMsg))}</p>` : ''}
     </div>
     <div class="panel">
-      <h3>Verbindung (fortgeschritten)</h3>
-      <label class="field"><span>Eigene ICE/TURN-Server (JSON)</span>
+      <h3>${esc(t('settings.connTitle'))}</h3>
+      <label class="field"><span>${esc(t('settings.ice'))}</span>
         <textarea id="set-ice" spellcheck="false" placeholder='[{"urls":"turn:turn.example.com:3478","username":"u","credential":"p"}]'>${esc(s.iceServersJson || '')}</textarea>
-        <div class="help">Nur nötig, wenn Verbindungen über Mobilfunk scheitern. Leer lassen = Standard-STUN.</div></label>
+        <div class="help">${esc(t('settings.iceHelp'))}</div></label>
     </div>
-    <button class="btn primary" data-act="settings-save">Speichern</button>
+    <button class="btn primary" data-act="settings-save">${esc(t('settings.save'))}</button>
   </div></div>`);
 }
 
 // ---------- Regeln ----------
+// Regeltexte enthalten bewusst <b>-Auszeichnung (aus dem eigenen Wörterbuch, nicht aus Nutzereingaben).
 export function rulesScreen() {
+  const li = (keys) => `<ul>${keys.map((k) => `<li>${t(k)}</li>`).join('')}</ul>`;
   render(`<div class="screen"><div class="wrap rules">
-    ${topbar('Regeln')}
+    ${topbar(t('start.rules'))}
     <div class="panel">
-      <h3>Ziel</h3>
-      <p>Als Erste(r) alle Handkarten loswerden. 2–6 Spieler, jeder bekommt 7 Karten.</p>
-      <h3>Legen</h3>
-      <ul>
-        <li>Lege eine Karte mit <b>gleicher Farbe</b> oder <b>gleichem Wert/Symbol</b> wie die oberste Karte.</li>
-        <li>Farbwahl-Karten (Farbrad) gehen immer – danach wählst du die neue Farbe.</li>
-        <li>Kannst oder willst du nicht legen, tippe auf den Nachziehstapel. Passt die gezogene Karte, darfst du sie legen oder <b>behalten</b>.</li>
-      </ul>
-      <h3>Aktionskarten</h3>
-      <ul>
-        <li><b>⊘ Aussetzen:</b> Der Nächste setzt aus.</li>
-        <li><b>⇄ Richtungswechsel:</b> Die Spielrichtung dreht sich (bei 2 Spielern wie Aussetzen).</li>
-        <li><b>+2:</b> Der Nächste zieht 2 Karten und setzt aus.</li>
-        <li><b>Farbrad:</b> Du wählst die Farbe.</li>
-        <li><b>+4 Farbrad:</b> Du wählst die Farbe, der Nächste zieht 4 und setzt aus.</li>
-        <li>Strafkarten werden nicht gestapelt.</li>
-      </ul>
-      <h3>Letzte Karte!</h3>
-      <p>Bevor du deine vorletzte Karte legst, tippe auf <b>„Letzte Karte!“</b>. Vergisst du das, ziehst du 2 Strafkarten.</p>
-      <h3>Punkte</h3>
-      <p>Wer zuerst keine Karten mehr hat, gewinnt die Runde und bekommt die Punkte aller Karten, die die anderen noch auf der Hand haben: Zahlen = Augenwert, Aktionskarten = 20, Farbrad-Karten = 50.</p>
+      <h3>${esc(t('rules.goalTitle'))}</h3>
+      <p>${t('rules.goal')}</p>
+      <h3>${esc(t('rules.playTitle'))}</h3>
+      ${li(['rules.play1', 'rules.play2', 'rules.play3'])}
+      <h3>${esc(t('rules.actionsTitle'))}</h3>
+      ${li(['rules.skip', 'rules.reverse', 'rules.draw2', 'rules.wild', 'rules.wild4', 'rules.noStack'])}
+      <h3>${esc(t('table.lastCard'))}</h3>
+      <p>${t('rules.last')}</p>
+      <h3>${esc(t('rules.pointsTitle'))}</h3>
+      <p>${t('rules.points')}</p>
     </div>
   </div></div>`);
 }
@@ -437,10 +433,10 @@ export function rulesScreen() {
 export function colorPicker() {
   return new Promise((resolve) => {
     const m = $('#modal');
-    m.innerHTML = `<div class="box" role="dialog" aria-label="Farbe wählen"><h3>Welche Farbe?</h3>
+    m.innerHTML = `<div class="box" role="dialog" aria-label="${esc(t('picker.title'))}"><h3>${esc(t('picker.title'))}</h3>
       <div class="color-grid">${['red', 'yellow', 'green', 'blue'].map((c) =>
-        `<button data-color="${c}" style="--cc:${COLOR_VARS[c]}">${COLOR_NAMES[c]}</button>`).join('')}</div>
-      <button class="btn ghost" data-color="">Abbrechen</button></div>`;
+        `<button data-color="${c}" style="--cc:${COLOR_VARS[c]}">${esc(colorName(c))}</button>`).join('')}</div>
+      <button class="btn ghost" data-color="">${esc(t('common.cancel'))}</button></div>`;
     m.hidden = false;
     const onClick = (e) => {
       const b = e.target.closest('[data-color]');
@@ -454,7 +450,7 @@ export function colorPicker() {
   });
 }
 
-export function confirmDialog(text, okText = 'Ja', cancelText = 'Abbrechen') {
+export function confirmDialog(text, okText = t('common.yes'), cancelText = t('common.cancel')) {
   return new Promise((resolve) => {
     const m = $('#modal');
     m.innerHTML = `<div class="box" role="dialog"><h3>${esc(text)}</h3>

@@ -88,9 +88,11 @@ p { margin: 0 0 10px; }
 .logo { text-align: center; margin: 16px 0 20px; }
 .logo .swirl { width: 96px; height: 96px; margin: 0 auto 8px; display: block; }
 .logo h1 {
-  font-size: 2.2rem; letter-spacing: .5px; margin: 0;
-  background: linear-gradient(90deg, var(--red), var(--yellow), var(--green), var(--blue));
+  font-size: 2.2rem; letter-spacing: .5px; margin: 0 auto; width: fit-content;
+  /* Farbfolge zweimal auf doppelter Breite: eine Schriftbreite weiter sieht es wieder gleich aus, die Schleife hat keinen Sprung */
+  background: linear-gradient(90deg, var(--red), var(--yellow), var(--green), var(--blue), var(--red), var(--yellow), var(--green), var(--blue), var(--red)) 100% 0 / 200% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: colorFlow 6s linear infinite;
 }
 .logo p { color: var(--muted); margin-top: 4px; }
 
@@ -449,6 +451,7 @@ table.stats tr.me td { color: var(--accent); }
 @keyframes dealIn { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
 @keyframes glow { 0%,100% { filter: drop-shadow(0 0 0 rgba(255,181,71,0)); } 50% { filter: drop-shadow(0 0 10px rgba(255,181,71,.9)); } }
+@keyframes colorFlow { from { background-position: 100% 0; } to { background-position: 0% 0; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) {

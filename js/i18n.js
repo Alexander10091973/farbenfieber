@@ -70,6 +70,21 @@ const de = {
   'solo.all.schwer': 'Alle schwer',
   'solo.start': "Los geht's",
 
+  // Mehrere an einem Gerät
+  'start.local': 'Zusammen an einem Gerät',
+  'local.people': 'Personen an diesem Gerät',
+  'local.person': 'Spieler {n}',
+  'local.addPerson': 'Person hinzufügen',
+  'local.bots': 'Bots',
+  'local.seats': '{n} von 6 Plätzen besetzt',
+  'local.howto': 'Ihr spielt reihum auf diesem Gerät. Die Handkarten bleiben verdeckt, bis die nächste Person auf „Karten zeigen“ tippt.',
+  'table.local': 'Ein Gerät',
+  'table.yourTurnName': '{name}, du bist dran!',
+  'table.reveal': '{name}: Karten zeigen',
+  'table.passTo': 'Gerät an {name} geben. Die anderen schauen kurz weg.',
+  'table.covered': 'Karten verdeckt',
+  'board.oneDevice': 'Ein Gerät',
+
   // Lobby
   'lobby.host': 'Host',
   'lobby.remove': 'Entfernen',
@@ -348,6 +363,21 @@ const en = {
   'solo.all.schwer': 'All hard',
   'solo.start': "Let's go",
 
+  // Mehrere an einem Gerät
+  'start.local': 'Together on one device',
+  'local.people': 'People on this device',
+  'local.person': 'Player {n}',
+  'local.addPerson': 'Add person',
+  'local.bots': 'Bots',
+  'local.seats': '{n} of 6 seats taken',
+  'local.howto': 'You take turns on this device. Cards stay hidden until the next person taps “Show cards”.',
+  'table.local': 'One device',
+  'table.yourTurnName': "{name}, it's your turn!",
+  'table.reveal': '{name}: show cards',
+  'table.passTo': 'Pass the device to {name}. Everyone else, look away.',
+  'table.covered': 'Cards hidden',
+  'board.oneDevice': 'One device',
+
   'lobby.host': 'Host',
   'lobby.remove': 'Remove',
   'lobby.changeLevel': 'Change difficulty',
@@ -611,6 +641,21 @@ const it = {
   'solo.all.mittel': 'Tutti medi',
   'solo.all.schwer': 'Tutti difficili',
   'solo.start': 'Si parte!',
+
+  // Mehrere an einem Gerät
+  'start.local': 'Insieme su un dispositivo',
+  'local.people': 'Persone su questo dispositivo',
+  'local.person': 'Giocatore {n}',
+  'local.addPerson': 'Aggiungi persona',
+  'local.bots': 'Bot',
+  'local.seats': '{n} posti su 6 occupati',
+  'local.howto': 'Giocate a turno su questo dispositivo. Le carte restano coperte finché la persona successiva non tocca «Mostra carte».',
+  'table.local': 'Un dispositivo',
+  'table.yourTurnName': '{name}, tocca a te!',
+  'table.reveal': '{name}: mostra carte',
+  'table.passTo': 'Passa il dispositivo a {name}. Gli altri non guardino.',
+  'table.covered': 'Carte coperte',
+  'board.oneDevice': 'Un dispositivo',
 
   'lobby.host': 'Host',
   'lobby.remove': 'Rimuovi',

@@ -1,15 +1,16 @@
-// Farbenfieber – Ablaufsteuerung (Solo, Online-Host, Online-Client)
+// Farbenfieber – Ablaufsteuerung (Solo, mehrere an einem Gerät, Online-Host, Online-Client)
 import * as engine from './engine.js';
 import * as bots from './bots.js';
 import * as net from './net.js';
 import * as storage from './storage.js';
 import * as ui from './ui.js';
+import { MAX_SEATS, MIN_HUMANS, buildSeats, seatInFront } from './local.js';
 import { t, tn, setLang, getLang, LANGS, levelName, colorName, errText, applyStatic } from './i18n.js';
 
 const BOT_DELAY_MS = 800;
 const OFFLINE_AUTOPLAY_MS = 30000;
 const END_SCREEN_DELAY_MS = 1600;
-const MAX_SEATS = 6;
+const HAND_HIDE_DELAY_MS = 1500;   // ein Gerät: so lange bleibt die Hand nach dem Zug noch offen
 const LEVELS = ['leicht', 'mittel', 'schwer'];
 const BOT_NAMES = [
   'Robo-Rudi', 'Blech-Berta', 'Chip-Charlie', 'Pixel-Paula', 'Servo-Susi', 'Bit-Bernd',
@@ -23,13 +24,15 @@ let screen = 'start';
 let lastOn = false;          // „Letzte Karte!“-Schalter
 let gen = 0;                 // Generationszähler, um alte Timer zu entwerten
 
-/** Lokal geführtes Spiel (Solo oder Host) */
-let game = null;   // { mode, myId, seats, state, startedAt, timer, ended, result, round }
+/** Lokal geführtes Spiel (Solo, mehrere an einem Gerät oder Host). Bei mode 'local' ist myId die Person vorm Bildschirm. */
+let game = null;   // { mode, myId, seats, state, startedAt, timer, ended, result, round, revealed, hideTimer }
 /** Host-Raum */
 let host = null;   // { room, code, status, seats, offlineSince:{} }
 /** Client-Verbindung */
 let client = null; // { conn, code, status, players, hostName, view, result, pendingUntil, hostClosed }
 let soloBots = [];
+let localHumans = null;      // Namen der Personen an diesem Gerät
+let localBots = null;
 let joinState = { code: '', status: '', error: '' };
 let boardState = { tab: 'local' };
 let settingsMsg = null;
@@ -120,6 +123,32 @@ function showSolo() {
   ui.soloSetup({ bots: soloBots });
 }
 
+function showLocal() {
+  if (!localHumans) {
+    const saved = Array.isArray(settings.localPlayers) ? settings.localPlayers.map(String) : [];
+    localHumans = saved.slice(0, MAX_SEATS);
+    while (localHumans.length < MIN_HUMANS) localHumans.push('');
+    // Der erste Platz gehört der Person, deren Name auf dem Startbildschirm steht
+    if (myName()) localHumans[0] = myName();
+  }
+  if (!localBots) {
+    localBots = [];
+    while (localBots.length < 2 && localHumans.length + localBots.length < MAX_SEATS) addLocalBot();
+  }
+  setScreen('local');
+  renderLocalSetup();
+}
+
+function renderLocalSetup() {
+  ui.localSetup({ humans: localHumans, bots: localBots, maxSeats: MAX_SEATS, minHumans: MIN_HUMANS });
+}
+
+function localNames() { return [...localHumans, ...localBots.map((b) => b.name)]; }
+
+function addLocalBot() {
+  localBots.push(newBot(localNames(), localBots[localBots.length - 1]?.botLevel || 'mittel'));
+}
+
 function showJoin(prefill) {
   setScreen('join');
   if (prefill != null) joinState.code = net.normalizeRoomCode(prefill).slice(0, 5);
@@ -159,7 +188,7 @@ async function showBoard(tab = boardState.tab) {
   }
 }
 
-// ---------- Lokales Spiel (Solo + Host) ----------
+// ---------- Lokales Spiel (Solo, ein Gerät, Host) ----------
 function startLocalGame(mode, seats) {
   clearTimeout(game?.timer);
   const round = (game?.round || 0) + 1;
@@ -171,8 +200,9 @@ function startLocalGame(mode, seats) {
     seed: Math.floor(Math.random() * 4294967296)
   });
   game = {
-    mode, myId: mode === 'solo' ? 'me' : settings.clientId, seats, state,
-    startedAt: Date.now(), timer: null, ended: false, result: null, round
+    mode, myId: mode === 'solo' ? 'me' : mode === 'local' ? seats.find((s) => !s.isBot).id : settings.clientId, seats, state,
+    startedAt: Date.now(), timer: null, ended: false, result: null, round,
+    revealed: mode !== 'local', hideTimer: null
   };
   lastOn = false;
   ui.resetTableMemory();
@@ -200,14 +230,50 @@ function afterChange(events) {
   if (!game) return;
   const st = game.state;
   if (game.mode === 'host') pushViews(events);
+  if (game.mode === 'local') updateSeatInFront();
   const myView = engine.viewFor(st, game.myId);
   const prevTurnMine = game.turnWasMine;
   handleEvents(events, myView.players);
   if (screen === 'table') renderTable(myView);
-  game.turnWasMine = myView.currentPlayerId === game.myId && st.phase !== 'over';
-  if (game.turnWasMine && !prevTurnMine) { beep('turn'); ui.vibrate(30); }
+  if (game.mode === 'local') {
+    // Ton bei jedem Wechsel zu einer Person, auch wenn vorher schon eine Person dran war
+    const cur = st.players[st.current];
+    game.turnWasMine = !cur.isBot && st.phase !== 'over' ? `${st.turn}` : false;
+  } else {
+    game.turnWasMine = myView.currentPlayerId === game.myId && st.phase !== 'over';
+  }
+  if (game.turnWasMine && game.turnWasMine !== prevTurnMine) { beep('turn'); ui.vibrate(30); }
   if (st.phase === 'over') onLocalRoundOver();
   else scheduleNext();
+}
+
+// ---------- Mehrere an einem Gerät: Karten verdecken und zeigen ----------
+function updateSeatInFront() {
+  const next = seatInFront({ viewerId: game.myId, revealed: game.revealed }, game.state.players[game.state.current]);
+  game.myId = next.viewerId;
+  if (!next.hideSoon) {
+    clearTimeout(game.hideTimer);
+    game.hideTimer = null;
+  } else if (!game.hideTimer) {
+    const g = game;
+    g.hideTimer = setTimeout(() => { if (game === g) hideHand(); }, HAND_HIDE_DELAY_MS);
+  }
+}
+
+function hideHand() {
+  game.hideTimer = null;
+  game.revealed = false;
+  lastOn = false;
+  updateSeatInFront();
+  rerender();
+}
+
+function revealHand() {
+  if (!game || game.mode !== 'local' || game.ended || game.revealed) return;
+  const cur = game.state.players[game.state.current];
+  if (cur.isBot || cur.id !== game.myId) return;
+  game.revealed = true;
+  rerender();
 }
 
 function scheduleNext() {
@@ -262,7 +328,7 @@ function buildResult() {
   return {
     id: storage.makeId ? storage.makeId() : String(Date.now()) + Math.random().toString(16).slice(2),
     date: new Date().toISOString(),
-    mode: game.mode === 'solo' ? 'solo' : 'online',
+    mode: game.mode === 'host' ? 'online' : game.mode,
     players,
     winner: w ? w.name : '',
     winnerPoints,
@@ -279,7 +345,9 @@ function onLocalRoundOver() {
   game.result = result;
   storage.saveResultLocal(result);
   if (game.mode === 'host' && host?.room) host.room.broadcast({ t: 'end', result });
-  const iWon = game.state.winnerId === game.myId;
+  // Ein Gerät: Jede Person am Gerät zählt als „wir“
+  const winner = game.state.players.find((p) => p.id === game.state.winnerId);
+  const iWon = game.mode === 'local' ? !winner?.isBot : game.state.winnerId === game.myId;
   beep(iWon ? 'win' : 'lose');
   // Upload (nicht blockierend)
   if (settings.githubToken) {
@@ -291,7 +359,7 @@ function onLocalRoundOver() {
   const myGen = gen;
   setTimeout(() => {
     if (!game || myGen !== gen || screen !== 'table') return;
-    showRoundEnd(result, game.state.players.find((p) => p.id === game.myId)?.name, true,
+    showRoundEnd(result, game.mode === 'local' ? null : game.state.players.find((p) => p.id === game.myId)?.name, true,
       settings.githubToken ? 'end.noteUploading' : 'end.noteLocalOnly');
   }, END_SCREEN_DELAY_MS);
 }
@@ -305,7 +373,8 @@ function showRoundEnd(result, meName, canRestart, noteKey) {
     .sort((a, b) => (b.winner - a.winner) || (a.points - b.points) || (a.cards - b.cards));
   ui.roundEnd({
     rows, winnerName: result.winner, winnerPoints: result.winnerPoints,
-    iWon: result.winner === meName, canRestart, note: noteKey ? t(noteKey) : ''
+    iWon: result.winner === meName, canRestart,
+    trophy: result.winner === meName || (result.mode === 'local' && rows.some((r) => r.winner && !r.isBot)), note: noteKey ? t(noteKey) : ''
   });
 }
 
@@ -350,7 +419,7 @@ function handleEvents(events, players) {
 }
 
 function currentMyId() {
-  if (game) return game.myId;
+  if (game) return game.mode === 'local' ? null : game.myId; // ein Gerät: Meldungen mit Namen statt „Du“
   if (client) return settings.clientId;
   return null;
 }
@@ -366,9 +435,12 @@ function renderTable(view) {
     title = t('table.room', { code: client.code });
     for (const p of client.players || []) if (!p.isBot && p.connected === false) offline.add(p.id);
   } else if (game) {
-    title = `${t('table.solo')} · ${t('table.round', { n: game.round })}`;
+    title = `${t(game.mode === 'local' ? 'table.local' : 'table.solo')} · ${t('table.round', { n: game.round })}`;
   }
-  ui.tableScreen(view, { offline, lastOn, title, sound: soundOn() });
+  ui.tableScreen(view, {
+    offline, lastOn, title, sound: soundOn(),
+    shared: game?.mode === 'local', covered: game?.mode === 'local' && !game.revealed
+  });
 }
 
 function currentView() {
@@ -397,10 +469,12 @@ function submit(action) {
   }
 }
 
+function handCovered() { return game?.mode === 'local' && !game.revealed; }
+
 async function onPlay(cardId) {
   const v = currentView();
-  if (!v || v.phase === 'over') return;
-  if (v.currentPlayerId !== v.me) { ui.toast('Du bist noch nicht dran'); return; }
+  if (!v || v.phase === 'over' || handCovered()) return;
+  if (v.currentPlayerId !== v.me) { ui.toast(t('err.notYourTurnYet')); return; }
   const acts = (v.legal || []).filter((a) => a.type === 'play' && a.cardId === cardId);
   if (!acts.length) {
     ui.vibrate(40);
@@ -423,8 +497,8 @@ async function onPlay(cardId) {
 
 function onDraw() {
   const v = currentView();
-  if (!v || v.phase === 'over') return;
-  if (v.currentPlayerId !== v.me) { ui.toast('Du bist noch nicht dran'); return; }
+  if (!v || v.phase === 'over' || handCovered()) return;
+  if (v.currentPlayerId !== v.me) { ui.toast(t('err.notYourTurnYet')); return; }
   if (!(v.legal || []).some((a) => a.type === 'draw')) {
     ui.toast(t(v.phase === 'drawn' ? 'err.drawnKeep' : 'err.cantDraw'));
     return;
@@ -444,6 +518,14 @@ function startSolo() {
   const seats = [me, ...soloBots.map((b) => ({ ...b }))];
   game = null;
   startLocalGame('solo', seats);
+}
+
+// ---------- Mehrere an einem Gerät ----------
+function startLocal() {
+  settings = storage.saveSettings({ localPlayers: localHumans.map((n) => n.trim()) });
+  const seats = buildSeats(localHumans, localBots, (n) => t('local.person', { n }));
+  game = null;
+  startLocalGame('local', seats);
 }
 
 // ---------- Host ----------
@@ -761,6 +843,12 @@ async function confirmLeave() {
 const actions = {
   'go-start': () => showStart(),
   'go-solo': () => { if (requireName()) showSolo(); },
+  'go-local': () => {
+    const inp = document.getElementById('in-name');
+    if (inp) saveName(inp.value);
+    if (localHumans && myName()) localHumans[0] = myName();
+    showLocal();
+  },
   'go-host': () => openHost(),
   'go-join': () => { const inp = document.getElementById('in-name'); if (inp) saveName(inp.value); joinState.error = ''; showJoin(); },
   'go-board': () => showBoard('local'),
@@ -777,6 +865,20 @@ const actions = {
     showSolo();
   },
   'solo-start': () => startSolo(),
+
+  'local-addperson': () => {
+    if (localHumans.length + localBots.length >= MAX_SEATS) return;
+    localHumans.push('');
+    renderLocalSetup();
+    document.querySelector(`.in-person[data-i="${localHumans.length - 1}"]`)?.focus();
+  },
+  'local-removeperson': (el) => { if (localHumans.length > MIN_HUMANS) localHumans.splice(+el.dataset.i, 1); renderLocalSetup(); },
+  'local-addbot': () => { if (localHumans.length + localBots.length < MAX_SEATS) addLocalBot(); renderLocalSetup(); },
+  'local-removebot': (el) => { localBots.splice(+el.dataset.i, 1); renderLocalSetup(); },
+  'local-level': (el) => { const b = localBots[+el.dataset.i]; if (b) b.botLevel = el.dataset.level; renderLocalSetup(); },
+  'local-rename': (el) => { const b = localBots[+el.dataset.i]; if (b) b.name = pickBotName(localNames()); renderLocalSetup(); },
+  'local-start': () => startLocal(),
+  'reveal': () => revealHand(),
 
   'lobby-share': () => shareRoom(),
   'lobby-copycode': () => host?.code && copyText(host.code, t('toast.codeCopied')),
@@ -817,7 +919,7 @@ const actions = {
   'table-menu': () => confirmLeave(),
 
   'again': () => {
-    if (game && game.mode === 'solo') { startLocalGame('solo', game.seats); return; }
+    if (game && game.mode !== 'host') { startLocalGame(game.mode, game.seats); return; }
     if (game && game.mode === 'host' && host) {
       // aktuelle Sitzliste (inkl. neuer Mitspieler zwischen den Runden)
       if (host.seats.length < 2) { ui.toast(t('err.minPlayers'), 'warn'); return; }
@@ -879,6 +981,7 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('input', (e) => {
   if (e.target.id === 'in-name') saveName(e.target.value);
+  if (e.target.classList.contains('in-person')) localHumans[+e.target.dataset.i] = e.target.value;
   if (e.target.id === 'in-code') {
     const v = net.normalizeRoomCode(e.target.value).slice(0, 5);
     if (v !== e.target.value) e.target.value = v;
@@ -937,6 +1040,7 @@ function rerenderScreen(keepSettings) {
   switch (screen) {
     case 'start': ui.startScreen({ name: settings.playerName || '', pending: storage.getPending ? storage.getPending().length : 0 }); break;
     case 'solo': ui.soloSetup({ bots: soloBots }); break;
+    case 'local': renderLocalSetup(); break;
     case 'join': ui.joinScreen({ code: joinState.code, name: settings.playerName || '', status: joinState.status, error: joinState.error }); break;
     case 'settings': ui.settingsScreen({ s: { ...settings, ...(keepSettings || {}) }, testMsg: settingsMsg?.message, testOk: settingsMsg?.ok }); break;
     case 'rules': ui.rulesScreen(); break;

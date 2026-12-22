@@ -1,6 +1,6 @@
 # Farbenfieber
 
-Das bunte Ablegespiel für Familie und Freunde: 2 bis 6 Spieler online (WLAN oder Mobilfunk) oder allein gegen 1 bis 5 Bots.
+Das bunte Ablegespiel für Familie und Freunde: 2 bis 6 Spieler online (WLAN oder Mobilfunk) zusammen an einem Gerät oder allein gegen 1 bis 5 Bots.
 Läuft als Web-App (PWA) auf iPhone (ab XS, iOS 16+) und Android, ohne App Store.
 
 ## 1. Einmalig: App ins Netz stellen (GitHub Pages)
@@ -30,6 +30,8 @@ Updates kommen automatisch beim nächsten Öffnen mit Internet.
 ## 3. Spielen
 
 - **Allein gegen Bots:** 1–5 Bots, Stärke je Bot *leicht / mittel / schwer*.
+- **Zusammen an einem Gerät:** 2–6 Personen spielen reihum auf demselben Bildschirm, mit oder ohne Bots (zusammen max. 6 Plätze).
+  Die Handkarten sind verdeckt, bis die nächste Person auf „Karten zeigen“ tippt. Geht ohne Internet.
 - **Spiel eröffnen:** Du bekommst einen 5-stelligen Raumcode und einen Link zum Teilen (WhatsApp usw.). Du kannst Bots dazunehmen (max. 6 Plätze).
 - **Spiel beitreten:** Link antippen oder Code eingeben.
 - Das Handy, das das Spiel eröffnet, ist der „Tisch“: Es muss während des Spiels offen bleiben (Bildschirm bleibt an).

@@ -16,6 +16,7 @@ css/style.css           (UI-Agent)
 icons/                  icon-192.png, icon-512.png, apple-touch-icon.png (180) (UI-Agent, per Skript erzeugen)
 js/engine.js            Spielregeln, rein, keine DOM-Zugriffe (Engine-Agent)
 js/bots.js              Bot-KI (Engine-Agent)
+js/local.js             Mehrere an einem Gerät: Sitzliste, wer vorm Bildschirm sitzt (rein, ohne DOM)
 js/net.js               Online-Mehrspieler via PeerJS (Netz-Agent)
 js/storage.js           Ergebnisse lokal + GitHub (Netz-Agent)
 js/i18n.js              Übersetzungen de/en/it, t(), tn(), cardName(), logText(), errText()
@@ -96,12 +97,13 @@ export async function flushPending()
 export async function fetchRemoteResults() -> Result[] // liest alle Dateien aus results/ (oder Monats-Dateien)
 export function computeStats(results) -> [{name, games, wins, points, winRate}] sortiert nach wins
 ```
-Result: `{ id (uuid), date (ISO), mode:'solo'|'online', players:[{name,isBot,points (Handpunkte am Ende), cards}], winner: name, winnerPoints, rounds:1, durationSec }`
+Result: `{ id (uuid), date (ISO), mode:'solo'|'local'|'online', players:[{name,isBot,points (Handpunkte am Ende), cards}], winner: name, winnerPoints, rounds:1, durationSec }`
 GitHub: Datei pro Monat `results/YYYY-MM.json` (Array). Ablauf: GET `https://api.github.com/repos/{repo}/contents/results/YYYY-MM.json` (404 → neu), anhängen (dedupe per id), PUT mit `sha`, Base64 UTF-8-sicher. Bei 409/422 (sha-Konflikt) bis zu 3× erneut. Header `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`. Nur der Host eines Online-Spiels bzw. der Solo-Spieler lädt hoch; Clients speichern nur lokal. Ohne Token: nur lokal. Token wird nie ins Repo geschrieben.
 
 ## UI (ui.js/app.js)
-Bildschirme: Start (Name eingeben, Buttons "Allein gegen Bots", "Spiel eröffnen", "Spiel beitreten", "Bestenliste", "Einstellungen", "Regeln") ·
-Solo-Setup (1–5 Bots, Stärke je Bot) · Lobby Host (Raumcode groß + teilen-Button via `navigator.share`/Link `?raum=CODE`, Spielerliste, Bots hinzufügen/entfernen bis 6, Start ab 2) ·
+Bildschirme: Start (Name eingeben, Buttons "Allein gegen Bots", "Zusammen an einem Gerät", "Spiel eröffnen", "Spiel beitreten", "Bestenliste", "Einstellungen", "Regeln") ·
+Solo-Setup (1–5 Bots, Stärke je Bot) ·
+Ein-Gerät-Setup (2–6 Personen mit Namen, Bots optional, zusammen max. 6; Hand nach jedem Zug nach 1,5 s verdeckt, nächste Person deckt mit „Karten zeigen“ auf) · Lobby Host (Raumcode groß + teilen-Button via `navigator.share`/Link `?raum=CODE`, Spielerliste, Bots hinzufügen/entfernen bis 6, Start ab 2) ·
 Beitreten (Code eingeben, Link mit `?raum=` füllt automatisch) · Spieltisch (Gegner oben im Halbkreis mit Kartenanzahl, Ablage + Nachziehstapel Mitte, eigene Hand unten scrollbar/fächerförmig, Farbwahl-Dialog, Knopf "Letzte Karte!" (toggle, setzt callLast), Hinweis wer dran ist, Richtungsanzeige, Log-Zeile) ·
 Rundenende (Punkte, Nochmal, Menü) · Bestenliste (lokal + GitHub, Tabs) · Einstellungen (Name, GitHub-Token, Repo, TURN-JSON, Ton).
 Touch-optimiert, Hochformat, `safe-area-inset`, keine Zoom-Gesten, große Tap-Ziele, Bot-Züge mit ~800 ms Verzögerung, kleine CSS-Animationen. WebAudio-Pieptöne optional.

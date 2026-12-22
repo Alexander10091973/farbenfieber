@@ -92,6 +92,7 @@ export function startScreen({ name, pending }) {
     <label class="field"><span>${esc(t('common.yourName'))}</span>
       <input id="in-name" type="text" maxlength="16" autocomplete="nickname" placeholder="${esc(t('start.namePlaceholder'))}" value="${esc(name)}"></label>
     <button class="btn primary" data-act="go-solo"><span class="ico">🤖</span> ${esc(t('start.solo'))}</button>
+    <button class="btn accent" data-act="go-local"><span class="ico">👨‍👩‍👧</span> ${esc(t('start.local'))}</button>
     <button class="btn blue" data-act="go-host"><span class="ico">📡</span> ${esc(t('start.host'))}</button>
     <button class="btn green" data-act="go-join"><span class="ico">🔗</span> ${esc(t('start.join'))}</button>
     <div class="grid2" style="margin-top:6px">
@@ -105,13 +106,19 @@ export function startScreen({ name, pending }) {
 
 // ---------- Solo-Setup ----------
 const LEVELS = ['leicht', 'mittel', 'schwer'];
-export function soloSetup({ bots }) {
-  const rows = bots.map((b, i) => `<div class="bot-row">
+// prefix: 'solo' oder 'local' → data-act="<prefix>-rename" / "<prefix>-level" / "<prefix>-removebot"
+function botRows(bots, prefix, removable = false) {
+  return bots.map((b, i) => `<div class="bot-row">
       <div class="top">${avatar(b.name)}<span class="name" style="flex:1">${esc(b.name)}</span>
-        <button class="iconbtn" data-act="solo-rename" data-i="${i}" aria-label="${esc(t('solo.rename'))}">🎲</button></div>
+        <button class="iconbtn" data-act="${prefix}-rename" data-i="${i}" aria-label="${esc(t('solo.rename'))}">🎲</button>
+        ${removable ? `<button class="iconbtn" data-act="${prefix}-removebot" data-i="${i}" aria-label="${esc(t('lobby.remove'))}">✕</button>` : ''}</div>
       <div class="seg">${LEVELS.map((l) =>
-        `<button class="${b.botLevel === l ? 'on' : ''}" data-act="solo-level" data-i="${i}" data-level="${l}">${esc(levelName(l))}</button>`).join('')}</div>
+        `<button class="${b.botLevel === l ? 'on' : ''}" data-act="${prefix}-level" data-i="${i}" data-level="${l}">${esc(levelName(l))}</button>`).join('')}</div>
     </div>`).join('');
+}
+
+export function soloSetup({ bots }) {
+  const rows = botRows(bots, 'solo');
   render(`<div class="screen"><div class="wrap">
     ${topbar(t('start.solo'))}
     <div class="panel">
@@ -126,6 +133,32 @@ export function soloSetup({ bots }) {
     </div>
     <div class="panel">${rows}</div>
     <button class="btn primary sticky-bottom" data-act="solo-start">▶ ${esc(t('solo.start'))}</button>
+  </div></div>`);
+}
+
+// ---------- Mehrere an einem Gerät: Setup ----------
+export function localSetup({ humans, bots, maxSeats, minHumans }) {
+  const count = humans.length + bots.length;
+  const full = count >= maxSeats ? 'disabled' : '';
+  render(`<div class="screen"><div class="wrap">
+    ${topbar(t('start.local'))}
+    <p class="hint">${esc(t('local.howto'))}</p>
+    <div class="panel">
+      <h3>${esc(t('local.people'))}</h3>
+      ${humans.map((name, i) => `<div class="person-row">
+        <input class="in-person" type="text" maxlength="16" autocomplete="off" data-i="${i}" value="${esc(name)}"
+          placeholder="${esc(t('local.person', { n: i + 1 }))}" aria-label="${esc(t('local.person', { n: i + 1 }))}">
+        ${humans.length > minHumans ? `<button class="iconbtn" data-act="local-removeperson" data-i="${i}" aria-label="${esc(t('lobby.remove'))}">✕</button>` : ''}
+      </div>`).join('')}
+      <button class="btn small" data-act="local-addperson" ${full}>＋ ${esc(t('local.addPerson'))}</button>
+    </div>
+    <div class="panel">
+      <h3>${esc(t('local.bots'))}</h3>
+      ${botRows(bots, 'local', true)}
+      <button class="btn small" style="margin-top:10px" data-act="local-addbot" ${full}>＋ ${esc(t('lobby.addBot'))}</button>
+    </div>
+    <p class="small muted" style="text-align:center">${esc(t('local.seats', { n: count }))}</p>
+    <button class="btn primary sticky-bottom" data-act="local-start">▶ ${esc(t('solo.start'))}</button>
   </div></div>`);
 }
 
@@ -214,7 +247,8 @@ export function resetTableMemory() { lastTopId = null; lastHandIds = new Set(); 
 
 /**
  * view: View aus engine.viewFor
- * opts: { offline:Set<id>, lastOn:boolean, title, connStatus }
+ * opts: { offline:Set<id>, lastOn:boolean, title, connStatus, shared, covered }
+ * shared: mehrere Personen an einem Gerät (Namen statt „Du“); covered: Handkarten verdeckt
  */
 export function tableScreen(view, opts = {}) {
   const app = $('#app');
@@ -227,7 +261,9 @@ export function tableScreen(view, opts = {}) {
   // Gegner in Sitzreihenfolge ab dem Spieler nach mir
   const opps = [];
   for (let k = 1; k < n; k++) opps.push(view.players[(myIdx + k) % n]);
-  const isMyTurn = view.currentPlayerId === me && view.phase !== 'over';
+  const covered = !!opts.covered;
+  const atTurn = view.currentPlayerId === me && view.phase !== 'over';
+  const isMyTurn = atTurn && !covered;
   const legal = view.legal || [];
   const playableIds = new Set(legal.filter((a) => a.type === 'play').map((a) => a.cardId));
   const canDraw = isMyTurn && legal.some((a) => a.type === 'draw');
@@ -253,7 +289,7 @@ export function tableScreen(view, opts = {}) {
   lastTopId = top ? top.id : null;
   const cc = COLOR_VARS[view.color] || '#fff';
 
-  const hand = view.hand || [];
+  const hand = covered ? [] : (view.hand || []);
   const handHTML = hand.map((c) => {
     const playable = isMyTurn && playableIds.has(c.id);
     const cls = ['slot', playable ? 'playable' : (isMyTurn ? 'dim' : ''),
@@ -265,9 +301,10 @@ export function tableScreen(view, opts = {}) {
   let hint;
   if (view.phase === 'over') {
     const w = view.players.find((p) => p.id === view.winnerId);
-    hint = esc(w ? (w.id === me ? t('table.youWon') : t('table.playerWon', { name: w.name })) : t('table.roundOver'));
+    hint = esc(w ? (w.id === me && !opts.shared ? t('table.youWon') : t('table.playerWon', { name: w.name })) : t('table.roundOver'));
   } else if (isMyTurn) {
-    hint = esc(view.phase === 'drawn' ? t('table.drawnHint') : t('table.yourTurn'));
+    hint = esc(view.phase === 'drawn' ? t('table.drawnHint')
+      : opts.shared ? t('table.yourTurnName', { name: current.name }) : t('table.yourTurn'));
   } else {
     hint = current ? esc(t('table.othersTurn', { name: current.name })) : '';
   }
@@ -275,6 +312,12 @@ export function tableScreen(view, opts = {}) {
   const showLastHint = isMyTurn && hand.length === 2 && playableIds.size > 0;
   const meP = view.players[myIdx];
   const meName = meP?.name || t('common.me');
+  // Verdeckt: nur Rückseiten ins DOM schreiben, nie die echten Karten
+  const handArea = covered ? `<div class="hand-cover">
+      <div class="backs" aria-hidden="true">${cardBack('sm').repeat(Math.min(meP?.cardCount || 0, 10))}</div>
+      ${atTurn ? `<button class="btn primary" data-act="reveal">${esc(t('table.reveal', { name: meName }))}</button>
+      <p class="small">${esc(t('table.passTo', { name: meName }))}</p>` : `<p class="small">${esc(t('table.covered'))}</p>`}
+    </div>` : `<div class="hand ${hand.length <= 5 ? 'few' : ''}">${handHTML}</div>`;
 
   app.innerHTML = `<div class="table">
     <div class="table-head">
@@ -299,13 +342,13 @@ export function tableScreen(view, opts = {}) {
       <div class="turn-hint ${isMyTurn ? 'mine' : ''}">${hint}</div>
       <div class="log-line">${esc(lastLog)}</div>
     </div>
-    <div class="me-bar ${isMyTurn ? 'current' : ''}">
+    <div class="me-bar ${atTurn ? 'current' : ''}">
       ${avatar(meName)}
-      <span class="me-name">${esc(meName)} · ${esc(tn('common.cards', hand.length))}</span>
+      <span class="me-name">${esc(meName)} · ${esc(tn('common.cards', meP?.cardCount ?? hand.length))}</span>
       ${canPass ? `<button class="btn-keep" data-act="pass">${esc(t('table.keep'))}</button>` : ''}
-      <button class="btn-last ${opts.lastOn ? 'on' : ''} ${showLastHint ? 'hint' : ''}" data-act="toggle-last" aria-pressed="${opts.lastOn ? 'true' : 'false'}">${esc(t('table.lastCard'))}</button>
+      ${covered ? '' : `<button class="btn-last ${opts.lastOn ? 'on' : ''} ${showLastHint ? 'hint' : ''}" data-act="toggle-last" aria-pressed="${opts.lastOn ? 'true' : 'false'}">${esc(t('table.lastCard'))}</button>`}
     </div>
-    <div class="hand ${hand.length <= 5 ? 'few' : ''}">${handHTML}</div>
+    ${handArea}
   </div>`;
 
   const newHand = app.querySelector('.hand');
@@ -320,9 +363,9 @@ export function tableScreen(view, opts = {}) {
 
 // ---------- Rundenende ----------
 /** rows: [{name, points, cards, isBot, winner, me}] sortiert */
-export function roundEnd({ rows, winnerName, winnerPoints, iWon, canRestart, note }) {
+export function roundEnd({ rows, winnerName, winnerPoints, iWon, trophy = iWon, canRestart, note }) {
   render(`<div class="screen"><div class="wrap">
-    <div class="trophy">${iWon ? '🏆' : '🎉'}</div>
+    <div class="trophy">${trophy ? '🏆' : '🎉'}</div>
     <h2 class="end-title">${esc(iWon ? t('table.youWon') : t('end.winner', { name: winnerName }))}</h2>
     <p class="muted" style="text-align:center">${esc(t('end.points', { points: winnerPoints }))}</p>
     <div class="panel"><ul class="list ranking">${rows.map((r, i) => `<li class="${r.winner ? 'win' : ''}">
@@ -350,7 +393,7 @@ export function leaderboard({ tab, stats, loading, error, recent, myName }) {
     </tbody></table>`;
   }
   const recentHTML = recent && recent.length ? `<div class="panel"><h3>${esc(t('board.recent'))}</h3><ul class="list">
-    ${recent.map((r) => `<li><span class="name">${esc(fmtDate(r.date))} · ${esc(r.mode === 'online' ? t('board.online') : t('board.solo'))}<br>
+    ${recent.map((r) => `<li><span class="name">${esc(fmtDate(r.date))} · ${esc(r.mode === 'online' ? t('board.online') : r.mode === 'local' ? t('board.oneDevice') : t('board.solo'))}<br>
       <span class="small muted">${esc((r.players || []).map((p) => p.name).join(', '))}</span></span>
       <span class="tag host">🏆 ${esc(r.winner)} +${r.winnerPoints}</span></li>`).join('')}</ul></div>` : '';
   render(`<div class="screen"><div class="wrap">

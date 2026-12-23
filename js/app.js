@@ -11,6 +11,7 @@ const BOT_DELAY_MS = 800;
 const OFFLINE_AUTOPLAY_MS = 30000;
 const END_SCREEN_DELAY_MS = 1600;
 const HAND_HIDE_DELAY_MS = 1500;   // ein Gerät: so lange bleibt die Hand nach dem Zug noch offen
+const JOIN_RETRY_MS = 35000;       // so lange wird beim Beitreten weiter probiert (Host evtl. kurz in WhatsApp)
 const LEVELS = ['leicht', 'mittel', 'schwer'];
 const BOT_NAMES = [
   'Robo-Rudi', 'Blech-Berta', 'Chip-Charlie', 'Pixel-Paula', 'Servo-Susi', 'Bit-Bernd',
@@ -544,6 +545,7 @@ async function openHost() {
   try {
     const room = await net.hostRoom({
       iceServers: net.getIceServers(settings),
+      hostClientId: settings.clientId,
       onClientJoin: (id, hello) => onClientJoin(myHost, id, hello),
       onClientMessage: (id, msg) => onClientMessage(myHost, id, msg),
       onClientLeave: (id) => onClientLeave(myHost, id),
@@ -712,6 +714,9 @@ async function doJoin() {
     const conn = await net.joinRoom({
       code, name: myName(), clientId: settings.clientId,
       iceServers: net.getIceServers(settings),
+      retryForMs: JOIN_RETRY_MS,
+      isCancelled: () => client !== c || (!c.conn && screen !== 'join'),
+      onNewId: (id) => { settings = storage.saveSettings({ clientId: id }); },
       onMessage: (msg) => onHostMessage(c, msg),
       onStatus: (st, info) => onClientStatus(c, st, info)
     });
@@ -724,6 +729,7 @@ async function doJoin() {
     if (client !== c) return;
     client = null;
     joinState.status = '';
+    if (e && e.code === 'cancelled') return;
     joinState.error = errObj(e, 'connectFailed');
     if (screen === 'join') showJoin();
   }
@@ -737,6 +743,12 @@ function renderClientLobby() {
 function onClientStatus(c, st) {
   if (client !== c) return;
   c.status = st;
+  if (st === 'retrying') {
+    joinState.status = 'retrying';
+    // Nur den Hinweis tauschen, damit Eingaben im Formular nicht verloren gehen
+    if (screen === 'join') ui.joinStatus('retrying');
+    return;
+  }
   if (st === 'reconnecting') ui.banner(t('banner.reconnecting'));
   else if (st === 'connected') ui.banner(null);
   else if (st === 'closed' || st === 'error') ui.banner(null);

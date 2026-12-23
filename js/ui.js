@@ -210,7 +210,7 @@ function statusText(status) {
 
 // ---------- Beitreten ----------
 export function joinScreen({ code, name, status, error }) {
-  const busy = status === 'connecting';
+  const busy = status === 'connecting' || status === 'retrying';
   render(`<div class="screen"><div class="wrap">
     ${topbar(t('start.join'))}
     <div class="panel">
@@ -219,10 +219,15 @@ export function joinScreen({ code, name, status, error }) {
       <label class="field"><span>${esc(t('lobby.roomCode'))}</span>
         <input id="in-code" class="code-input" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(code)}" placeholder="ABCDE"></label>
       ${error ? `<p class="err small">${esc(errText(error))}</p>` : ''}
-      ${status ? `<p class="small muted">${esc(statusText(status))}</p>` : ''}
+      ${status ? `<p class="small muted" id="join-status">${esc(statusText(status))}</p>` : ''}
       <button class="btn green" data-act="join-go" ${busy ? 'disabled' : ''}>${esc(busy ? t('status.connecting') : t('join.go'))}</button>
     </div>
   </div></div>`);
+}
+
+export function joinStatus(status) {
+  const el = document.getElementById('join-status');
+  if (el) el.textContent = statusText(status);
 }
 
 export function clientLobby({ code, players, hostName, myId, status }) {

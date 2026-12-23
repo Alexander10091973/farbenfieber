@@ -1,5 +1,5 @@
 // Farbenfieber Service Worker – Netzwerk zuerst, Cache offline.
-const CACHE = 'ff-v4';
+const CACHE = 'ff-v5';
 const ASSETS = [
   './',
   './index.html',

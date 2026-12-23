@@ -8,12 +8,29 @@ export const PING_INTERVAL_MS = 5000;
 export const HEARTBEAT_TIMEOUT_MS = 15000;
 export const OPEN_TIMEOUT_MS = 10000;
 export const MAX_BACKOFF_MS = 30000;
+export const PROBE_INTERVAL_MS = 20000;
+export const PROBE_TIMEOUT_MS = 6000;
+export const DUPLICATE_CHECK_MS = 1500;
+const JOIN_RETRY_PAUSE_MS = 1500;
+// Bei diesen Fehlern lohnt ein neuer Beitrittsversuch (Host kurz weg, Netz wackelt)
+const RETRYABLE = new Set(['peer-unavailable', 'timeout', 'no-direct', 'network', 'server-error',
+  'socket-error', 'socket-closed', 'disconnected', 'webrtc']);
 
 export const DEFAULT_ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
   { urls: 'stun:stun.cloudflare.com:3478' },
 ];
+
+function randomId() {
+  const c = globalThis.crypto;
+  if (c && typeof c.randomUUID === 'function') {
+    try { return c.randomUUID(); } catch { /* unsicherer Kontext */ }
+  }
+  let s = '';
+  for (let i = 0; i < 24; i++) s += randomInt(36).toString(36);
+  return s;
+}
 
 function randomInt(max) {
   const c = globalThis.crypto;
@@ -77,6 +94,7 @@ const PEER_ERROR_TEXT = {
   'ssl-unavailable': 'Sichere Verbindung nicht verfügbar',
   webrtc: 'WebRTC-Fehler',
   timeout: 'Zeitüberschreitung beim Verbinden',
+  'no-direct': 'Host gefunden, aber keine direkte Verbindung zwischen den Handys möglich. Am besten beide ins selbe WLAN.',
   'signal-timeout': 'Zeitüberschreitung beim Vermittlungsserver',
   disconnected: 'Vom Vermittlungsserver getrennt',
 };
@@ -144,9 +162,10 @@ function openHostPeer(P, code, iceServers) {
  * Mit vorgegebenem, bereits belegtem Code: Promise wird mit err.code === 'unavailable-id' abgelehnt.
  * Zusätzliche optionale Parameter: onStatus(status, info), PeerClass (für Tests).
  * onClientJoin(clientId, hello, {reconnect}) wird auch bei Wiederverbindung erneut aufgerufen.
+ * hostClientId: eigene Geräte-ID des Hosts; meldet sich ein Gast mit derselben, bekommt er eine neue.
  */
 export async function hostRoom({
-  code, iceServers, onClientMessage, onClientJoin, onClientLeave, onStatus, PeerClass,
+  code, iceServers, onClientMessage, onClientJoin, onClientLeave, onStatus, PeerClass, hostClientId,
 } = {}) {
   const P = getPeerClass(PeerClass);
   const ice = iceServers && iceServers.length ? iceServers : DEFAULT_ICE_SERVERS;
@@ -200,6 +219,21 @@ export async function hostRoom({
       // Kein hello innerhalb der Frist → verwerfen
       if (!currentFor(conn)) { try { conn.close(); } catch { /* */ } }
     }, HEARTBEAT_TIMEOUT_MS);
+    let gone = false;
+
+    function accept(id, msg) {
+      const old = clients.get(id);
+      const reconnect = !!old;
+      // Erst neue Verbindung eintragen, dann alte schließen → deren close-Event löst kein onClientLeave aus
+      clients.set(id, { conn, lastSeen: Date.now(), hello: msg });
+      if (old && old.conn !== conn) {
+        const oc = old.conn;
+        // Lebt die alte Verbindung noch (z. B. zweiter Tab), soll sie nicht zurückkämpfen
+        rawSend(oc, { t: 'kicked', reason: 'replaced' });
+        setTimeout(() => { try { oc.close(); } catch { /* */ } }, 200);
+      }
+      safe(onClientJoin, id, msg, { reconnect });
+    }
 
     conn.on('data', (msg) => {
       if (closed || !msg || typeof msg !== 'object') return;
@@ -208,27 +242,36 @@ export async function hostRoom({
         const id = String(msg.clientId || conn.peer || '');
         if (!id) return;
         clearTimeout(pendingTimer);
+        // Zwei Handys können dieselbe Geräte-ID haben (Backup auf ein neues Handy übertragen).
+        // Ohne Prüfung würde das zweite das erste aus dem Raum werfen. „session“ ist je App-Start
+        // neu: Weicht sie ab und antwortet das alte Handy noch, ist es wirklich ein anderes Gerät.
+        // (App-Versionen ohne „session“ kennen newId nicht → Verhalten wie bisher.)
+        if (msg.session && hostClientId && id === hostClientId) { rawSend(conn, { t: 'newId' }); return; }
         const old = clients.get(id);
-        const reconnect = !!old;
-        // Erst neue Verbindung eintragen, dann alte schließen → deren close-Event löst kein onClientLeave aus
-        clients.set(id, { conn, lastSeen: Date.now(), hello: msg });
-        if (old && old.conn !== conn) {
-          const oc = old.conn;
-          // Lebt die alte Verbindung noch (z. B. zweiter Tab), soll sie nicht zurückkämpfen
-          rawSend(oc, { t: 'kicked', reason: 'replaced' });
-          setTimeout(() => { try { oc.close(); } catch { /* */ } }, 200);
+        if (msg.session && old && old.conn !== conn && old.hello.session && old.hello.session !== msg.session) {
+          const askedAt = Date.now();
+          old.pongAt = 0;
+          rawSend(old.conn, { t: 'probe' });
+          setTimeout(() => {
+            if (closed || gone) return;
+            if (clients.get(id) === old && old.pongAt >= askedAt) rawSend(conn, { t: 'newId' });
+            else accept(id, msg);
+          }, DUPLICATE_CHECK_MS);
+          return;
         }
-        safe(onClientJoin, id, msg, { reconnect });
+        accept(id, msg);
         return;
       }
       if (!clientId) return; // vor hello nichts annehmen
       const c = clients.get(clientId);
       c.lastSeen = Date.now();
       if (msg.t === 'ping') { rawSend(conn, { t: 'pong' }); return; }
+      if (msg.t === 'probeReply') { c.pongAt = Date.now(); return; }
       safe(onClientMessage, clientId, msg);
     });
 
     const onGone = () => {
+      gone = true;
       clearTimeout(pendingTimer);
       const id = currentFor(conn);
       if (id) dropClient(id, 'closed');
@@ -249,14 +292,62 @@ export async function hostRoom({
       reconnectTimer = null;
       if (closed || peer.destroyed || !peer.disconnected) return;
       try { peer.reconnect(); } catch (e) { console.warn(e); }
-      reconnectDelay = Math.min(reconnectDelay * 2, MAX_BACKOFF_MS);
+      reconnectDelay = Math.min(Math.max(reconnectDelay * 2, 1000), MAX_BACKOFF_MS);
       // Falls es nicht klappt, kommt wieder 'disconnected'/'error' oder der Check unten
       setTimeout(() => { if (!closed && peer.disconnected) tryReconnectSignalling(); }, 5000);
     }, reconnectDelay);
   }
 
+  // ---- Lebt die Leitung zum Vermittlungsserver noch? ----
+  // Nach Hintergrund oder Netzwechsel kann sie tot sein, ohne dass der Browser es meldet. Wer schon
+  // im Raum ist, merkt nichts (direkte Verbindung), aber niemand Neues kann mehr beitreten. Deshalb
+  // schickt der Host sich über den Server selbst eine Nachricht; bleibt sie aus, neu verbinden.
+  // Der Server verlangt dafür eine Nachricht in der Form eines echten ICE-Kandidaten.
+  const probeId = 'probe-' + randomId();
+  let probeTimer = null;
+  let echoWorks = false;   // erst nach dem ersten Echo wird ein Ausbleiben als Störung gewertet
+  let probeOff = false;
+
+  function clearProbe() { if (probeTimer) { clearTimeout(probeTimer); probeTimer = null; } }
+
+  function onSignalMessage(m) {
+    if (!m || !m.payload || m.payload.connectionId !== probeId) return;
+    echoWorks = true;
+    clearProbe();
+    // PeerJS hebt Nachrichten unbekannter Verbindungen auf → gleich wieder wegräumen
+    setTimeout(() => { try { peer._getMessages(probeId); } catch { /* */ } }, 0);
+  }
+
+  function probeSignalling() {
+    if (closed || probeOff || probeTimer || peer.destroyed || peer.disconnected || !peer.open) return;
+    const sock = peer.socket;
+    if (!sock || typeof sock.send !== 'function') return;
+    probeTimer = setTimeout(() => {
+      probeTimer = null;
+      if (closed || peer.destroyed || peer.disconnected) return;
+      if (!echoWorks) { probeOff = true; return; }
+      console.warn('Vermittlungsserver antwortet nicht, verbinde neu');
+      reconnectDelay = 0;
+      // Trennt nur vom Server, bestehende Spieler bleiben verbunden; 'disconnected' stößt reconnect an
+      try { peer.disconnect(); } catch (e) { console.warn(e); }
+    }, PROBE_TIMEOUT_MS);
+    try {
+      sock.send({ type: 'CANDIDATE', dst: peer.id, payload: { connectionId: probeId, type: 'data', candidate: { candidate: '' } } });
+    } catch { clearProbe(); }
+  }
+
+  if (peer.socket && typeof peer.socket.on === 'function') peer.socket.on('message', onSignalMessage);
+  else probeOff = true;
+  const probeInterval = setInterval(probeSignalling, PROBE_INTERVAL_MS);
+  probeSignalling();
+
   peer.on('open', () => { reconnectDelay = 1000; status('connected', { code: roomCode }); });
-  peer.on('disconnected', () => tryReconnectSignalling());
+  peer.on('disconnected', () => {
+    // Trennt der Server auf die allererste Probe hin, verträgt er sie nicht → nicht weiter proben
+    if (probeTimer && !echoWorks) probeOff = true;
+    clearProbe();
+    tryReconnectSignalling();
+  });
   peer.on('error', (err) => {
     const type = err && err.type;
     if (type === 'peer-unavailable') return;
@@ -265,8 +356,12 @@ export async function hostRoom({
     if (['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(type)) tryReconnectSignalling();
   });
 
+  let lastTick = Date.now();
   const heartbeat = setInterval(() => {
     const now = Date.now();
+    // War der Host selbst eingefroren (App im Hintergrund), liegt die Funkstille an ihm → Frist neu starten
+    if (now - lastTick > PING_INTERVAL_MS * 2) for (const c of clients.values()) c.lastSeen = now;
+    lastTick = now;
     for (const [id, c] of [...clients]) {
       if (now - c.lastSeen > HEARTBEAT_TIMEOUT_MS) dropClient(id, 'timeout');
     }
@@ -278,7 +373,7 @@ export async function hostRoom({
       if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
       reconnectDelay = 1000;
       try { peer.reconnect(); } catch { /* */ }
-    }
+    } else probeSignalling();
   });
 
   status('connected', { code: roomCode });
@@ -305,6 +400,8 @@ export async function hostRoom({
       if (closed) return;
       closed = true;
       clearInterval(heartbeat);
+      clearInterval(probeInterval);
+      clearProbe();
       if (reconnectTimer) clearTimeout(reconnectTimer);
       removeVis();
       for (const c of clients.values()) { try { c.conn.close(); } catch { /* */ } }
@@ -320,13 +417,16 @@ export async function hostRoom({
 // =====================================================================================
 
 /**
- * Tritt einem Raum bei. Promise löst auf, sobald die erste Verbindung steht; schlägt der erste
- * Versuch fehl (z. B. Raum nicht gefunden), wird sie mit deutscher Fehlermeldung abgelehnt.
+ * Tritt einem Raum bei. Promise löst auf, sobald die erste Verbindung steht. Schlägt der erste
+ * Versuch fehl (z. B. Raum nicht gefunden), wird bis retryForMs weiter probiert, danach mit deutscher
+ * Fehlermeldung abgelehnt. isCancelled() → true bricht ab (err.code 'cancelled').
+ * onNewId(id): Geräte-ID war doppelt im Raum, ab jetzt gilt die neue.
  * Danach: automatische Wiederverbindung mit Backoff (1 s … 30 s), hello wird jedes Mal neu gesendet.
  * Rückgabe zusätzlich: isConnected(), reconnectNow(). Optional PeerClass (Tests).
  */
 export async function joinRoom({
   code, name, clientId, iceServers, onMessage, onStatus, PeerClass,
+  retryForMs = 0, isCancelled, onNewId,
 } = {}) {
   const P = getPeerClass(PeerClass);
   const ice = iceServers && iceServers.length ? iceServers : DEFAULT_ICE_SERVERS;
@@ -344,6 +444,7 @@ export async function joinRoom({
   let pingTimer = null;
   let lastSeen = 0;
   let generation = 0;
+  const session = randomId();
 
   const status = (s, info = {}) => safe(onStatus, s, info);
 
@@ -369,7 +470,12 @@ export async function joinRoom({
         connecting = false;
         if (err) { if (gen === generation) teardown(); reject(err); } else resolve();
       };
-      const timer = setTimeout(() => finish(netError('timeout', 'Zeitüberschreitung beim Verbinden')), OPEN_TIMEOUT_MS);
+      const timer = setTimeout(() => finish(netError(answered() ? 'no-direct' : 'timeout')), OPEN_TIMEOUT_MS);
+      // Hat der Host geantwortet, ist er da, und nur der direkte Weg zwischen den Geräten fehlt
+      const answered = () => {
+        const pc = gen === generation && conn && conn.peerConnection;
+        return !!(pc && pc.remoteDescription);
+      };
 
       let p;
       try {
@@ -393,13 +499,20 @@ export async function joinRoom({
         c.on('open', () => {
           if (gen !== generation) return;
           lastSeen = Date.now();
-          try { c.send({ t: 'hello', name, clientId }); } catch (e) { finish(netError('webrtc', e.message)); return; }
+          try { c.send({ t: 'hello', name, clientId, session }); } catch (e) { finish(netError('webrtc', e.message)); return; }
           finish();
         });
         c.on('data', (msg) => {
           if (gen !== generation || !msg || typeof msg !== 'object') return;
           lastSeen = Date.now();
           if (msg.t === 'pong') return;
+          if (msg.t === 'probe') { try { c.send({ t: 'probeReply' }); } catch { /* */ } return; }
+          if (msg.t === 'newId') {
+            clientId = randomId();
+            safe(onNewId, clientId);
+            try { c.send({ t: 'hello', name, clientId, session }); } catch { lost(); }
+            return;
+          }
           if (msg.t === 'kicked') {
             safe(onMessage, msg);
             api.close('kicked');
@@ -409,7 +522,7 @@ export async function joinRoom({
         });
         const gone = () => {
           if (gen !== generation) return;
-          if (!done) finish(netError('peer-unavailable', 'Verbindung zum Host abgebrochen'));
+          if (!done) finish(netError(answered() ? 'no-direct' : 'peer-unavailable'));
           else lost();
         };
         c.on('close', gone);
@@ -493,8 +606,22 @@ export async function joinRoom({
   };
 
   status('connecting', { code: roomCode });
+  const cancelled = () => typeof isCancelled === 'function' && isCancelled();
+  const giveUpAt = Date.now() + retryForMs;
   try {
-    await connectOnce();
+    for (;;) {
+      try {
+        await connectOnce();
+        if (cancelled()) throw netError('cancelled', 'Abgebrochen');
+        break;
+      } catch (e) {
+        if (cancelled()) throw netError('cancelled', 'Abgebrochen');
+        if (!RETRYABLE.has(e.code) || Date.now() + JOIN_RETRY_PAUSE_MS >= giveUpAt) throw e;
+        status('retrying', { code: e.code });
+        await new Promise((r) => setTimeout(r, JOIN_RETRY_PAUSE_MS));
+        if (cancelled()) throw netError('cancelled', 'Abgebrochen');
+      }
+    }
   } catch (e) {
     closed = true;
     removeVis();

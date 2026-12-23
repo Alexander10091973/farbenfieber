@@ -125,9 +125,10 @@ test('Host/Client: hello, Nachrichten, ping/pong, Reconnect ersetzt ohne Leave',
   assert.deepEqual(got.map((m) => m.t), ['view', 'lobby']);
   assert.deepEqual(statuses, ['connecting', 'connected']);
 
-  // Zweites Gerät mit gleicher clientId (Reconnect) ersetzt die alte Verbindung
+  // App neu gestartet: alte Verbindung ist tot, dieselbe clientId kommt neu → ersetzt ohne Leave
+  clientPeer.lastConn.silentDrop();
   const cl2 = await N.joinRoom({ code: 'ABCDE', name: 'Jürgen', clientId: 'dev1', PeerClass: MockPeer, onMessage() {}, onStatus() {} });
-  await tick(10);
+  await tick(N.DUPLICATE_CHECK_MS + 50);
   assert.deepEqual(ev.filter((e) => e[0] === 'join').length, 2);
   assert.equal(ev[ev.length - 1][3], true);
   assert.equal(ev.some((e) => e[0] === 'leave'), false);
@@ -137,6 +138,40 @@ test('Host/Client: hello, Nachrichten, ping/pong, Reconnect ersetzt ohne Leave',
   await tick(10);
   assert.deepEqual(ev[ev.length - 1], ['leave', 'dev1']);
   host.close();
+});
+
+test('Zwei lebende Geräte mit gleicher clientId (auch gleich der des Hosts): beide bleiben im Raum', async () => {
+  const { MockPeer } = makeMockNet();
+  const joins = [];
+  const host = await N.hostRoom({ code: 'DDDDD', PeerClass: MockPeer, hostClientId: 'dup', onClientJoin: (id, h) => joins.push([id, h.name]) });
+  const newIds = [];
+  const join = (name, clientId) => N.joinRoom({ code: 'DDDDD', name, clientId, PeerClass: MockPeer, onMessage: (m) => assert.notEqual(m.t, 'kicked'), onNewId: (id) => newIds.push(id) });
+  const a = await join('A', 'x');
+  await tick(5);
+  const b = await join('B', 'x');
+  const c = await join('C', 'dup');
+  await tick(N.DUPLICATE_CHECK_MS + 50);
+  assert.deepEqual(joins.map((j) => j[1]).sort(), ['A', 'B', 'C']);
+  assert.equal(newIds.length, 2);
+  assert.equal(new Set(host.clientIds()).size, 3);
+  assert.ok(!host.clientIds().includes('dup'));
+  assert.ok(a.isConnected() && b.isConnected() && c.isConnected());
+  a.close(); b.close(); c.close(); host.close();
+});
+
+test('Beitritt probiert weiter, bis der Host da ist; Abbruch möglich', async () => {
+  const { MockPeer } = makeMockNet();
+  const st = [];
+  const p = N.joinRoom({ code: 'WWWWW', name: 'a', clientId: 'c', PeerClass: MockPeer, retryForMs: 10000, onStatus: (s) => st.push(s) });
+  await tick(300);
+  const host = await N.hostRoom({ code: 'WWWWW', PeerClass: MockPeer });
+  const cl = await p;
+  assert.deepEqual(st, ['connecting', 'retrying', 'connected']);
+  cl.close(); host.close();
+  let stop = false;
+  const q = N.joinRoom({ code: 'VVVVV', name: 'a', clientId: 'c', PeerClass: MockPeer, retryForMs: 10000, isCancelled: () => stop });
+  setTimeout(() => { stop = true; }, 100);
+  await assert.rejects(q, (e) => e.code === 'cancelled');
 });
 
 test('Raumcode vergeben -> unavailable-id, ohne Code wird neuer gewürfelt', async () => {

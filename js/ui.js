@@ -1,6 +1,7 @@
 // Farbenfieber – Oberfläche (reines Rendering, keine Spiellogik)
 // Ereignisse werden per data-act="..." an app.js delegiert. Alle Texte über i18n.js (t()).
 import { t, tn, cardName, colorName, levelName, logText, errText, getLang, locale, LANGS, langName } from './i18n.js';
+import { VERSION, platform } from './version.js';
 
 export const COLOR_VARS = { red: 'var(--red)', yellow: 'var(--yellow)', green: 'var(--green)', blue: 'var(--blue)', wild: '#888' };
 const AVATAR_COLORS = ['#e5484d', '#f59e0b', '#30a46c', '#3e7bfa', '#a855f7', '#ec4899', '#14b8a6', '#64748b'];
@@ -85,6 +86,10 @@ const SWIRL_SVG = `<svg class="swirl" viewBox="0 0 100 100" aria-hidden="true">
   <circle cx="50" cy="50" r="6" fill="#fff"/></svg>`;
 
 // ---------- Start ----------
+function versionLine() {
+  return `<p class="version">${esc(t('app.version.' + platform(), { version: VERSION }))}</p>`;
+}
+
 export function startScreen({ name, pending }) {
   render(`<div class="screen"><div class="wrap">
     ${langPicker('corner')}
@@ -101,6 +106,7 @@ export function startScreen({ name, pending }) {
     </div>
     <button class="btn ghost" data-act="go-rules" style="margin-top:10px">📖 ${esc(t('start.rules'))}</button>
     ${pending ? `<p class="small muted" style="text-align:center">${esc(tn('start.pending', pending))}</p>` : ''}
+    ${versionLine()}
   </div></div>`);
 }
 
@@ -465,6 +471,7 @@ export function settingsScreen({ s, testMsg, testOk }) {
         <div class="help">${esc(t('settings.iceHelp'))}</div></label>
     </div>
     <button class="btn primary" data-act="settings-save">${esc(t('settings.save'))}</button>
+    ${versionLine()}
   </div></div>`);
 }
 

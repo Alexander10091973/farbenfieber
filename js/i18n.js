@@ -17,6 +17,8 @@ const de = {
   loading: 'Lädt …',
 
   // Allgemein
+  'app.version.web': 'Version {version} · Web-App',
+  'app.version.android': 'Version {version} · Android-App',
   'common.back': 'Zurück',
   'common.yourName': 'Dein Name',
   'common.you': 'Du',
@@ -323,6 +325,8 @@ const en = {
   _locale: 'en-GB',
   loading: 'Loading …',
 
+  'app.version.web': 'Version {version} · Web app',
+  'app.version.android': 'Version {version} · Android app',
   'common.back': 'Back',
   'common.yourName': 'Your name',
   'common.you': 'You',
@@ -612,6 +616,8 @@ const it = {
   _locale: 'it-IT',
   loading: 'Caricamento …',
 
+  'app.version.web': 'Versione {version} · App web',
+  'app.version.android': 'Versione {version} · App Android',
   'common.back': 'Indietro',
   'common.yourName': 'Il tuo nome',
   'common.you': 'Tu',

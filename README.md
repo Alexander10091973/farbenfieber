@@ -84,4 +84,5 @@ Bei Online-Spielen entscheidet, wer das Spiel eröffnet.
 ## Entwicklung
 
 Kein Build-Schritt, reines HTML/CSS/JS. Lokal starten: `python3 -m http.server` und http://localhost:8000 öffnen.
+Neue Version: Nummer in `js/version.js` und `android/AndroidManifest.xml` (dort auch `versionCode`) sowie Cache-Name in `sw.js` erhöhen.
 Tests: `node --test tests/*.test.mjs`. Aufbau siehe `docs/SPEC.md`.

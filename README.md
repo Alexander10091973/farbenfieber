@@ -14,6 +14,7 @@ Läuft als Web-App (PWA) auf iPhone (ab XS, iOS 16+) und Android, ohne App Store
 
 ## Android-App (APK) statt Web-App
 
+In der Web-App auf dem Startbildschirm **📲 App installieren** antippen und der Anleitung folgen (geht in jedem Android-Browser).
 Direkter Download: [downloads/Farbenfieber.apk](downloads/Farbenfieber.apk) (im Repo auf die Datei tippen → „Download“/„View raw“).
 Auf dem Android-Handy öffnen und installieren. Beim ersten Mal fragt Android, ob der Browser bzw. die Dateien-App
 „unbekannte Apps installieren“ darf: erlauben. Die APK enthält die komplette App und braucht kein GitHub Pages.
@@ -24,6 +25,7 @@ sonst lässt sich die neue Version nicht über die alte installieren.
 
 - **iPhone:** Link in **Safari** öffnen → Teilen-Symbol → „**Zum Home-Bildschirm**“.
 - **Android:** Link in **Chrome** öffnen → Menü ⋮ → „**App installieren**“ bzw. „Zum Startbildschirm hinzufügen“.
+  Klappt das nicht: Knopf **📲 App installieren** auf dem Startbildschirm der Web-App (lädt die APK).
 
 Updates kommen automatisch beim nächsten Öffnen mit Internet.
 

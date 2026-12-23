@@ -4,6 +4,7 @@ import * as bots from './bots.js';
 import * as net from './net.js';
 import * as storage from './storage.js';
 import * as ui from './ui.js';
+import * as install from './install.js';
 import { MAX_SEATS, MIN_HUMANS, buildSeats, seatInFront } from './local.js';
 import { t, tn, setLang, getLang, LANGS, levelName, colorName, errText, applyStatic } from './i18n.js';
 
@@ -113,7 +114,7 @@ document.addEventListener('visibilitychange', () => {
 function showStart() {
   setScreen('start');
   ui.banner(null);
-  ui.startScreen({ name: settings.playerName || '', pending: storage.getPending ? storage.getPending().length : 0 });
+  ui.startScreen({ name: settings.playerName || '', pending: storage.getPending ? storage.getPending().length : 0, install: install.showInstall() });
 }
 
 function showSolo() {
@@ -870,6 +871,13 @@ const actions = {
   'go-board': () => showBoard('local'),
   'go-settings': () => { settingsMsg = null; showSettings(); },
   'go-rules': () => showRules(),
+  'install': () => ui.installModal({ kind: install.currentKind(), direct: install.canPrompt() }),
+  'install-close': () => ui.closeModal(),
+  'install-direct': async () => {
+    ui.closeModal();
+    const ok = await install.promptInstall();
+    ui.toast(t(ok ? 'install.started' : 'install.failed'), ok ? 'good' : 'warn');
+  },
 
   'solo-plus': () => { if (soloBots.length < 5) soloBots.push(newBot([myName(), ...soloBots.map((b) => b.name)], soloBots[soloBots.length - 1]?.botLevel || 'mittel')); showSolo(); },
   'solo-minus': () => { if (soloBots.length > 1) soloBots.pop(); showSolo(); },
@@ -1080,6 +1088,10 @@ function rerenderScreen(keepSettings) {
 function boot() {
   setLang(settings.lang);
   applyStatic();
+  install.watchInstall(() => {
+    const b = document.getElementById('btn-install');
+    if (b) b.hidden = !install.showInstall();
+  });
   try { history.replaceState({ ff: 'root' }, ''); } catch (e) { /* egal */ }
   const params = new URLSearchParams(location.search);
   const raum = params.get('raum');

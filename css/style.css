@@ -413,6 +413,13 @@ table.stats tr.me td { color: var(--accent); }
   box-shadow: 0 20px 50px rgba(0,0,0,.5); animation: pop .2s ease;
 }
 .modal h3 { text-align: center; margin-bottom: 14px; }
+.install-box { max-height: 100%; overflow-y: auto; }
+.install-box p { margin: 0 0 8px; }
+.install-box .help { margin: 0 0 12px; }
+.install-box a.btn { text-decoration: none; }
+.steps { margin: 0 0 14px; padding-left: 24px; }
+.steps li { margin-bottom: 8px; }
+.btn[hidden] { display: none; }
 .color-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
 .color-grid button {
   min-height: 88px; border: 0; border-radius: 16px; color: #fff; font-weight: 800; font-size: 1.1rem;

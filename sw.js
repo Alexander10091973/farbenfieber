@@ -1,5 +1,5 @@
 // Farbenfieber Service Worker – Netzwerk zuerst, Cache offline.
-const CACHE = 'ff-v8';
+const CACHE = 'ff-v9';
 const ASSETS = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const ASSETS = [
   './js/storage.js',
   './js/i18n.js',
   './js/version.js',
+  './js/install.js',
   './js/vendor/peerjs.min.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -43,6 +44,9 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   // GitHub-API und fremde Server (PeerJS-Signalisierung) nie cachen
   if (url.hostname === 'api.github.com' || url.origin !== self.location.origin) return;
+
+  // APK-Download direkt durchlassen (sonst käme bei der Navigation index.html zurück)
+  if (url.pathname.endsWith('.apk')) return;
 
   // Netzwerk zuerst (damit Updates sofort ankommen), Cache als Offline-Fallback
   event.respondWith((async () => {

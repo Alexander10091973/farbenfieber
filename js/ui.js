@@ -2,6 +2,7 @@
 // Ereignisse werden per data-act="..." an app.js delegiert. Alle Texte über i18n.js (t()).
 import { t, tn, cardName, colorName, levelName, logText, errText, getLang, locale, LANGS, langName } from './i18n.js';
 import { VERSION, platform } from './version.js';
+import { APK_URL } from './install.js';
 
 export const COLOR_VARS = { red: 'var(--red)', yellow: 'var(--yellow)', green: 'var(--green)', blue: 'var(--blue)', wild: '#888' };
 const AVATAR_COLORS = ['#e5484d', '#f59e0b', '#30a46c', '#3e7bfa', '#a855f7', '#ec4899', '#14b8a6', '#64748b'];
@@ -90,7 +91,7 @@ function versionLine() {
   return `<p class="version">${esc(t('app.version.' + platform(), { version: VERSION }))}</p>`;
 }
 
-export function startScreen({ name, pending }) {
+export function startScreen({ name, pending, install }) {
   render(`<div class="screen"><div class="wrap">
     ${langPicker('corner')}
     <div class="logo">${SWIRL_SVG}<h1>Farbenfieber</h1><p>${esc(t('start.tagline'))}</p></div>
@@ -105,6 +106,7 @@ export function startScreen({ name, pending }) {
       <button class="btn" data-act="go-settings">⚙️ ${esc(t('start.settings'))}</button>
     </div>
     <button class="btn ghost" data-act="go-rules" style="margin-top:10px">📖 ${esc(t('start.rules'))}</button>
+    <button class="btn install" id="btn-install" data-act="install" style="margin-top:10px"${install ? '' : ' hidden'}>📲 ${esc(t('install.button'))}</button>
     ${pending ? `<p class="small muted" style="text-align:center">${esc(tn('start.pending', pending))}</p>` : ''}
     ${versionLine()}
   </div></div>`);
@@ -534,6 +536,24 @@ export function confirmDialog(text, okText = t('common.yes'), cancelText = t('co
     };
     m.addEventListener('click', onClick);
   });
+}
+
+/** Anleitung zum Installieren; auf Android immer mit APK-Download, weil der Browser selbst nicht immer etwas anbietet. */
+export function installModal({ kind, direct }) {
+  const steps = (keys) => `<ol class="steps">${keys.map((k) => `<li>${esc(t(k))}</li>`).join('')}</ol>`;
+  const directBtn = direct ? `<button class="btn primary" data-act="install-direct">${esc(t('install.direct'))}</button>` : '';
+  let body = `<p>${esc(t('install.desktop'))}</p>${directBtn}`;
+  if (kind === 'ios') body = steps(['install.ios1', 'install.ios2', 'install.ios3']);
+  if (kind === 'android') {
+    body = `<p>${esc(t('install.apkIntro'))}</p>${steps(['install.apk1', 'install.apk2', 'install.apk3'])}
+      <a class="btn primary" href="${APK_URL}" download="Farbenfieber.apk">⬇️ ${esc(t('install.apk'))}</a>
+      ${direct ? directBtn.replace('primary', 'blue') : ''}
+      <p class="help">${esc(t('install.apkNote'))}</p>`;
+  }
+  const m = $('#modal');
+  m.innerHTML = `<div class="box install-box" role="dialog" aria-modal="true"><h3>📲 ${esc(t('install.button'))}</h3>${body}
+    <button class="btn ghost" data-act="install-close">${esc(t('install.close'))}</button></div>`;
+  m.hidden = false;
 }
 
 export function closeModal() {

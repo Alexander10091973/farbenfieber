@@ -85,6 +85,7 @@ function setScreen(name) {
   }
 }
 
+function stackOn() { return settings.stackDraw === true; }
 function soundOn() { return settings.sound !== false; }
 function beep(kind) { if (soundOn()) ui.beep(kind); }
 
@@ -120,7 +121,7 @@ function showSolo() {
     soloBots = [];
     for (let i = 0; i < 3; i++) soloBots.push(newBot([myName(), ...soloBots.map((b) => b.name)]));
   }
-  ui.soloSetup({ bots: soloBots });
+  ui.soloSetup({ bots: soloBots, stack: stackOn() });
 }
 
 function showLocal() {
@@ -140,7 +141,7 @@ function showLocal() {
 }
 
 function renderLocalSetup() {
-  ui.localSetup({ humans: localHumans, bots: localBots, maxSeats: MAX_SEATS, minHumans: MIN_HUMANS });
+  ui.localSetup({ humans: localHumans, bots: localBots, maxSeats: MAX_SEATS, minHumans: MIN_HUMANS, stack: stackOn() });
 }
 
 function localNames() { return [...localHumans, ...localBots.map((b) => b.name)]; }
@@ -197,7 +198,8 @@ function startLocalGame(mode, seats) {
   const order = seats.slice(rot).concat(seats.slice(0, rot));
   const state = engine.createGame({
     players: order.map((s) => ({ id: s.id, name: s.name, isBot: !!s.isBot, botLevel: s.botLevel || null })),
-    seed: Math.floor(Math.random() * 4294967296)
+    seed: Math.floor(Math.random() * 4294967296),
+    stackDraw: stackOn()
   });
   game = {
     mode, myId: mode === 'solo' ? 'me' : mode === 'local' ? seats.find((s) => !s.isBot).id : settings.clientId, seats, state,
@@ -478,7 +480,7 @@ async function onPlay(cardId) {
   const acts = (v.legal || []).filter((a) => a.type === 'play' && a.cardId === cardId);
   if (!acts.length) {
     ui.vibrate(40);
-    ui.toast(t(v.phase === 'drawn' ? 'err.onlyDrawnCard' : 'err.cardDoesNotFit'));
+    ui.toast(t(v.phase === 'drawn' ? 'err.onlyDrawnCard' : v.pendingDraw ? 'err.stackOrDraw' : 'err.cardDoesNotFit'));
     return;
   }
   const card = v.hand.find((c) => c.id === cardId);
@@ -567,13 +569,14 @@ async function openHost() {
 function renderHostLobby() {
   if (!host) return;
   const seats = host.seats.map((s) => ({ ...s, connected: s.isBot || s.id === settings.clientId || host.offlineSince[s.id] == null }));
-  ui.hostLobby({ code: host.code, seats, hostId: settings.clientId, status: host.status, canShare: !!navigator.share });
+  ui.hostLobby({ code: host.code, seats, hostId: settings.clientId, status: host.status, canShare: !!navigator.share, stack: stackOn() });
 }
 
 function lobbyPayload() {
   return {
     t: 'lobby',
     hostName: myName(),
+    stack: stackOn(),
     players: host.seats.map((s) => ({
       id: s.id, name: s.name, isBot: !!s.isBot, botLevel: s.botLevel || null,
       connected: s.isBot || s.id === settings.clientId || host.offlineSince[s.id] == null
@@ -728,7 +731,7 @@ async function doJoin() {
 
 function renderClientLobby() {
   if (!client) return;
-  ui.clientLobby({ code: client.code, players: client.players, hostName: client.hostName, myId: settings.clientId, status: client.status });
+  ui.clientLobby({ code: client.code, players: client.players, hostName: client.hostName, stack: client.stack, myId: settings.clientId, status: client.status });
 }
 
 function onClientStatus(c, st) {
@@ -755,6 +758,7 @@ function onHostMessage(c, msg) {
     case 'lobby':
       c.players = msg.players || [];
       c.hostName = msg.hostName || '';
+      c.stack = msg.stack === true;
       if (screen === 'join' || screen === 'clientLobby') { setScreen('clientLobby'); renderClientLobby(); }
       else if (screen === 'table') rerender();
       break;
@@ -865,6 +869,11 @@ const actions = {
     showSolo();
   },
   'solo-start': () => startSolo(),
+
+  'toggle-stack': () => {
+    settings = storage.saveSettings({ stackDraw: !stackOn() });
+    if (screen === 'lobby') broadcastLobby(); else rerenderScreen();
+  },
 
   'local-addperson': () => {
     if (localHumans.length + localBots.length >= MAX_SEATS) return;
@@ -1039,7 +1048,7 @@ function changeLang(lang) {
 function rerenderScreen(keepSettings) {
   switch (screen) {
     case 'start': ui.startScreen({ name: settings.playerName || '', pending: storage.getPending ? storage.getPending().length : 0 }); break;
-    case 'solo': ui.soloSetup({ bots: soloBots }); break;
+    case 'solo': ui.soloSetup({ bots: soloBots, stack: stackOn() }); break;
     case 'local': renderLocalSetup(); break;
     case 'join': ui.joinScreen({ code: joinState.code, name: settings.playerName || '', status: joinState.status, error: joinState.error }); break;
     case 'settings': ui.settingsScreen({ s: { ...settings, ...(keepSettings || {}) }, testMsg: settingsMsg?.message, testOk: settingsMsg?.ok }); break;

@@ -402,3 +402,86 @@ test('Fehler haben Codes', () => {
   assert.equal(applyAction(s, 'p0', { type: 'play', cardId: 'b2a' }).code, 'cardDoesNotFit');
   assert.equal(applyAction(s, 'p0', { type: 'play', cardId: 'wa' }).code, 'chooseColor');
 });
+
+// ---------- Zusatzregel: +2/+4 stapeln ----------
+const D2 = (c, k = 'a') => C(`${c}d${k}`);
+const W4 = (k) => C(`w4${k}`);
+const N = (id) => C(id);
+function stackSetup(n, hands, opts) {
+  const s = setup(n, hands, C('r5a', 'red', '5'), opts);
+  s.stackDraw = true;
+  return s;
+}
+function act(s, id, action) {
+  const r = applyAction(s, id, action);
+  assert.ok(r.ok, r.error);
+  return r;
+}
+const FILL = [N('g1a'), N('g2a'), N('g3a')];
+
+test('Stapeln: +2 auf +2 auf +2, der Übernächste zieht 6 und setzt aus', () => {
+  let s = stackSetup(4, [[D2('r'), N('b1a'), N('b2a')], [D2('b'), N('b3a'), N('b4a')], [D2('y'), N('b6a'), N('b7a')], FILL]);
+  s = act(s, 'p0', { type: 'play', cardId: 'rda' }).state;
+  assert.equal(s.current, 1);
+  assert.equal(viewFor(s, 'p1').pendingDraw, 2);
+  assert.equal(s.players[1].hand.length, 3);
+  // Farbe egal, aber nur Stapelkarten oder ziehen
+  assert.deepEqual(viewFor(s, 'p1').legal, [{ type: 'play', cardId: 'bda' }, { type: 'draw' }]);
+  assert.equal(applyAction(s, 'p1', { type: 'play', cardId: 'b3a' }).code, 'stackOrDraw');
+  s = act(s, 'p1', { type: 'play', cardId: 'bda' }).state;
+  const r = act(s, 'p2', { type: 'play', cardId: 'yda' });
+  s = r.state;
+  // p3 kann nicht stapeln → zieht sofort 6, p0 ist dran
+  assert.equal(s.players[3].hand.length, 9);
+  assert.equal(s.current, 0);
+  assert.equal(s.pendingDraw, 0);
+  assert.equal(s.color, 'yellow');
+  assert.deepEqual(r.events.filter((e) => e.type === 'draw2'), [{ type: 'draw2', playerId: 'p3', count: 6 }]);
+  assert.equal(total(s), 108);
+});
+
+test('Stapeln: freiwillig ziehen nimmt die ganze Summe und beendet den Zug', () => {
+  let s = stackSetup(3, [[D2('r'), N('b1a'), N('b2a')], [D2('b'), N('b3a'), N('b4a')], FILL]);
+  s = act(s, 'p0', { type: 'play', cardId: 'rda' }).state;
+  s = act(s, 'p1', { type: 'draw' }).state;
+  assert.equal(s.players[1].hand.length, 5);
+  assert.equal(s.current, 2);
+  assert.equal(s.phase, 'play');
+  assert.equal(s.pendingDraw, 0);
+});
+
+test('Stapeln: +4 auf +2 geht, +2 auf +4 nicht, +4 auf +4 geht', () => {
+  let s = stackSetup(4, [[D2('r'), N('b1a'), N('b2a')], [W4('a'), N('b3a'), N('b4a')], [D2('b'), W4('b'), N('b6a')], [D2('b', 'b'), ...FILL]]);
+  s = act(s, 'p0', { type: 'play', cardId: 'rda' }).state;
+  s = act(s, 'p1', { type: 'play', cardId: 'w4a', chosenColor: 'blue' }).state;
+  assert.equal(s.pendingDraw, 6);
+  // Trotz passender Wunschfarbe Blau: keine +2 auf +4
+  assert.equal(applyAction(s, 'p2', { type: 'play', cardId: 'bda' }).code, 'stackOrDraw');
+  s = act(s, 'p2', { type: 'play', cardId: 'w4b', chosenColor: 'blue' }).state;
+  // p3 hat nur eine +2 → zieht 2+4+4
+  assert.equal(s.players[3].hand.length, 14);
+  assert.equal(s.current, 0);
+});
+
+test('Stapeln zu zweit: wer nicht kann, zieht und der andere ist wieder dran', () => {
+  let s = stackSetup(2, [[D2('r'), N('b1a'), N('b2a')], FILL]);
+  s = act(s, 'p0', { type: 'play', cardId: 'rda' }).state;
+  assert.equal(s.players[1].hand.length, 5);
+  assert.equal(s.current, 0);
+});
+
+test('Stapeln: +2 als letzte Karte beendet die Runde, der Nächste zieht die Summe', () => {
+  let s = stackSetup(2, [[D2('r'), N('b1a'), N('b2a')], [D2('b')]]);
+  s = act(s, 'p0', { type: 'play', cardId: 'rda' }).state;
+  s = act(s, 'p1', { type: 'play', cardId: 'bda' }).state;
+  assert.equal(s.phase, 'over');
+  assert.equal(s.winnerId, 'p1');
+  assert.equal(s.players[0].hand.length, 6);
+});
+
+test('Ohne Zusatzregel wird nicht gestapelt', () => {
+  let s = setup(3, [[D2('r'), N('b1a'), N('b2a')], [D2('b'), N('b3a')], FILL], C('r5a', 'red', '5'));
+  s = act(s, 'p0', { type: 'play', cardId: 'rda' }).state;
+  assert.equal(s.players[1].hand.length, 4);
+  assert.equal(s.current, 2);
+});

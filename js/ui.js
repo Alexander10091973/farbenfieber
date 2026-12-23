@@ -117,7 +117,14 @@ function botRows(bots, prefix, removable = false) {
     </div>`).join('');
 }
 
-export function soloSetup({ bots }) {
+// Schalter für die optionale Stapelregel (Solo, ein Gerät, Lobby)
+function stackSwitch(on) {
+  return `<div class="panel"><button class="switch-row" role="switch" aria-checked="${!!on}" data-act="toggle-stack">
+      <span class="txt"><b>${esc(t('stack.title'))}</b><span class="small muted">${esc(t('stack.help'))}</span></span>
+      <span class="switch" aria-hidden="true"></span></button></div>`;
+}
+
+export function soloSetup({ bots, stack }) {
   const rows = botRows(bots, 'solo');
   render(`<div class="screen"><div class="wrap">
     ${topbar(t('start.solo'))}
@@ -131,13 +138,14 @@ export function soloSetup({ bots }) {
       <div class="seg">${LEVELS.map((l) =>
         `<button data-act="solo-all" data-level="${l}">${esc(t('solo.all.' + l))}</button>`).join('')}</div>
     </div>
+    ${stackSwitch(stack)}
     <div class="panel">${rows}</div>
     <button class="btn primary sticky-bottom" data-act="solo-start">▶ ${esc(t('solo.start'))}</button>
   </div></div>`);
 }
 
 // ---------- Mehrere an einem Gerät: Setup ----------
-export function localSetup({ humans, bots, maxSeats, minHumans }) {
+export function localSetup({ humans, bots, maxSeats, minHumans, stack }) {
   const count = humans.length + bots.length;
   const full = count >= maxSeats ? 'disabled' : '';
   render(`<div class="screen"><div class="wrap">
@@ -152,6 +160,7 @@ export function localSetup({ humans, bots, maxSeats, minHumans }) {
       </div>`).join('')}
       <button class="btn small" data-act="local-addperson" ${full}>＋ ${esc(t('local.addPerson'))}</button>
     </div>
+    ${stackSwitch(stack)}
     <div class="panel">
       <h3>${esc(t('local.bots'))}</h3>
       ${botRows(bots, 'local', true)}
@@ -178,7 +187,7 @@ function seatList(seats, { hostId, canEdit, myId }) {
   }).join('')}</ul>`;
 }
 
-export function hostLobby({ code, seats, hostId, status, canShare }) {
+export function hostLobby({ code, seats, hostId, status, canShare, stack }) {
   const full = seats.length >= 6;
   render(`<div class="screen"><div class="wrap">
     ${topbar(t('start.host'), 'leave-room')}
@@ -198,6 +207,7 @@ export function hostLobby({ code, seats, hostId, status, canShare }) {
         <button class="btn small" data-act="lobby-addbot" ${full ? 'disabled' : ''}>＋ ${esc(t('lobby.addBot'))}</button>
       </div>
     </div>
+    ${stackSwitch(stack)}
     ${!code ? `<p class="hint center">${esc(t('lobby.connectingServer'))}</p>` : seats.length < 2 ? `<p class="hint center">${esc(t('lobby.needMore'))}</p>` : ''}
     <button class="btn primary sticky-bottom" data-act="lobby-start" ${seats.length >= 2 && code ? '' : 'disabled'}>▶ ${esc(t('lobby.start'))}</button>
     <p class="small muted" style="text-align:center">${esc(t('lobby.howto'))}</p>
@@ -230,7 +240,7 @@ export function joinStatus(status) {
   if (el) el.textContent = statusText(status);
 }
 
-export function clientLobby({ code, players, hostName, myId, status }) {
+export function clientLobby({ code, players, hostName, myId, status, stack }) {
   render(`<div class="screen"><div class="wrap">
     ${topbar(t('lobby.waitingRoom'), 'leave-room')}
     <div class="panel" style="text-align:center">
@@ -240,6 +250,7 @@ export function clientLobby({ code, players, hostName, myId, status }) {
     </div>
     <div class="panel"><h3>${esc(t('lobby.players', { n: players.length }))}</h3>
       ${seatList(players, { hostId: players[0]?.id, canEdit: false, myId })}</div>
+    ${stack ? `<p class="hint center"><b>${esc(t('stack.title'))}:</b> ${esc(t('stack.help'))}</p>` : ''}
     <p class="muted" style="text-align:center">${esc(t('lobby.waitForHost'))}</p>
   </div></div>`);
 }
@@ -309,6 +320,7 @@ export function tableScreen(view, opts = {}) {
     hint = esc(w ? (w.id === me && !opts.shared ? t('table.youWon') : t('table.playerWon', { name: w.name })) : t('table.roundOver'));
   } else if (isMyTurn) {
     hint = esc(view.phase === 'drawn' ? t('table.drawnHint')
+      : view.pendingDraw ? t('table.stackHint', { count: view.pendingDraw })
       : opts.shared ? t('table.yourTurnName', { name: current.name }) : t('table.yourTurn'));
   } else {
     hint = current ? esc(t('table.othersTurn', { name: current.name })) : '';
@@ -335,8 +347,8 @@ export function tableScreen(view, opts = {}) {
     <div class="center-area">
       <div class="piles">
         <div class="dir" aria-hidden="true"></div>
-        <button class="pile-draw ${canDraw ? 'can' : ''}" data-act="draw" aria-label="${esc(t('table.drawCard'))}" ${canDraw ? '' : 'aria-disabled="true"'}>
-          ${cardBack()}<span class="count">${esc(tn('common.cards', view.drawPileCount))}</span></button>
+        <button class="pile-draw ${canDraw ? 'can' : ''}" data-act="draw" aria-label="${esc(view.pendingDraw ? tn('table.drawPending', view.pendingDraw) : t('table.drawCard'))}" ${canDraw ? '' : 'aria-disabled="true"'}>
+          ${cardBack()}${view.pendingDraw ? `<span class="pending">+${view.pendingDraw}</span>` : ''}<span class="count">${esc(tn('common.cards', view.drawPileCount))}</span></button>
         <div class="pile-discard" style="--cc:${cc}"><div class="ring"></div>${top ? cardHTML(top, fresh) : cardBack()}</div>
       </div>
       <div class="status-line">
@@ -468,7 +480,7 @@ export function rulesScreen() {
       <h3>${esc(t('rules.playTitle'))}</h3>
       ${li(['rules.play1', 'rules.play2', 'rules.play3'])}
       <h3>${esc(t('rules.actionsTitle'))}</h3>
-      ${li(['rules.skip', 'rules.reverse', 'rules.draw2', 'rules.wild', 'rules.wild4', 'rules.noStack'])}
+      ${li(['rules.skip', 'rules.reverse', 'rules.draw2', 'rules.wild', 'rules.wild4', 'rules.stack'])}
       <h3>${esc(t('table.lastCard'))}</h3>
       <p>${t('rules.last')}</p>
       <h3>${esc(t('rules.pointsTitle'))}</h3>

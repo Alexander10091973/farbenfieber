@@ -75,6 +75,13 @@ export function isPlayable(card, topCard, color) {
   return false;
 }
 
+// Stapelregel: Auf eine offene +2 passt +2 oder +4, auf eine offene +4 nur +4 (Farbe egal).
+export function canStack(card, topCard) {
+  if (!card || !topCard) return false;
+  if (card.value === 'wild4') return topCard.value === 'draw2' || topCard.value === 'wild4';
+  return card.value === 'draw2' && topCard.value === 'draw2';
+}
+
 // ---------- Hilfen ----------
 function topOf(state) {
   return state.discard[state.discard.length - 1] || null;
@@ -115,6 +122,16 @@ function drawCards(state, playerIdx, count, events) {
   return drawn;
 }
 
+// Der Spieler zieht alle offenen Strafkarten aus +2/+4
+function takePending(state, playerIdx, events) {
+  const victim = state.players[playerIdx];
+  const count = state.pendingDraw;
+  state.pendingDraw = 0;
+  const got = drawCards(state, playerIdx, count, events);
+  events.push({ type: topOf(state).value, playerId: victim.id, count: got.length });
+  addLog(state, 'mustDraw', { name: victim.name, count });
+}
+
 function finishTurn(state, steps) {
   state.current = offset(state, steps);
   state.phase = 'play';
@@ -123,7 +140,8 @@ function finishTurn(state, steps) {
 }
 
 // ---------- Spiel erzeugen ----------
-export function createGame({ players, seed } = {}) {
+// stackDraw: optionale Regel, +2/+4 dürfen gestapelt werden
+export function createGame({ players, seed, stackDraw = false } = {}) {
   if (!Array.isArray(players) || players.length < 2 || players.length > 6) {
     throw new Error('Es werden 2 bis 6 Spieler benötigt');
   }
@@ -146,6 +164,8 @@ export function createGame({ players, seed } = {}) {
     direction: 1,
     phase: 'play',
     drawnCardId: null,
+    stackDraw: !!stackDraw,
+    pendingDraw: 0,
     winnerId: null,
     scores: {},
     handPoints: {},
@@ -194,7 +214,7 @@ export function legalActions(state, playerId) {
   }
   const acts = [];
   for (const card of player.hand) {
-    if (isPlayable(card, top, state.color)) acts.push(...playActionsFor(card, player.hand.length));
+    if (state.pendingDraw ? canStack(card, top) : isPlayable(card, top, state.color)) acts.push(...playActionsFor(card, player.hand.length));
   }
   acts.push({ type: 'draw' });
   return acts;
@@ -225,6 +245,12 @@ export function applyAction(state, playerId, action) {
 
   if (action.type === 'draw') {
     if (s.phase !== 'play') return fail(state, 'alreadyDrawn', 'Du hast schon gezogen – lege die Karte oder passe');
+    if (s.pendingDraw) {
+      // Nicht weiter gestapelt: alles zusammen ziehen und aussetzen
+      takePending(s, idx, events);
+      finishTurn(s, 1);
+      return { ok: true, state: s, events };
+    }
     const drawn = drawCards(s, idx, 1, events);
     events.push({ type: 'draw', playerId: player.id, count: drawn.length });
     if (drawn.length === 0) {
@@ -259,7 +285,8 @@ export function applyAction(state, playerId, action) {
   if (s.phase === 'drawn' && card.id !== s.drawnCardId) {
     return fail(state, 'onlyDrawnCard', 'Du darfst nur die gezogene Karte legen');
   }
-  if (!isPlayable(card, topOf(s), s.color)) return fail(state, 'cardDoesNotFit', 'Diese Karte passt nicht');
+  if (s.pendingDraw && !canStack(card, topOf(s))) return fail(state, 'stackOrDraw', 'Jetzt geht nur eine passende +2 oder +4, sonst musst du ziehen');
+  if (!s.pendingDraw && !isPlayable(card, topOf(s), s.color)) return fail(state, 'cardDoesNotFit', 'Diese Karte passt nicht');
   if (isWild(card) && !COLORS.includes(action.chosenColor)) return fail(state, 'chooseColor', 'Bitte eine Farbe wählen');
 
   // Karte legen
@@ -308,13 +335,14 @@ export function applyAction(state, playerId, action) {
       steps = 2;
     }
   } else if (card.value === 'draw2' || card.value === 'wild4') {
-    const count = card.value === 'draw2' ? 2 : 4;
+    s.pendingDraw = (s.pendingDraw || 0) + (card.value === 'draw2' ? 2 : 4);
     const vIdx = offset(s, 1);
-    const victim = s.players[vIdx];
-    const got = drawCards(s, vIdx, count, events);
-    events.push({ type: card.value, playerId: victim.id, count: got.length });
-    addLog(s, 'mustDraw', { name: victim.name, count });
-    steps = 2;
+    // Mit Stapelregel kommt der Nächste nur dran, wenn er etwas drauflegen kann; sonst zieht er sofort
+    const mayStack = s.stackDraw && player.hand.length > 0 && s.players[vIdx].hand.some((c) => canStack(c, card));
+    if (!mayStack) {
+      takePending(s, vIdx, events);
+      steps = 2;
+    }
   }
 
   // Rundenende
@@ -360,6 +388,7 @@ export function viewFor(state, playerId) {
     drawPileCount: state.drawPile.length,
     phase: state.phase,
     drawnCardId: isCurrent ? state.drawnCardId : null,
+    pendingDraw: state.pendingDraw || 0,
     winnerId: state.winnerId,
     scores: { ...state.scores },
     handPoints: { ...(state.handPoints || {}) },

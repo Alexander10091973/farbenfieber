@@ -70,6 +70,10 @@ const de = {
   'solo.all.schwer': 'Alle schwer',
   'solo.start': "Los geht's",
 
+  // Zusatzregel Stapeln
+  'stack.title': '+2 und +4 stapeln',
+  'stack.help': 'Auf +2 darf man +2 oder +4 legen, auf +4 nur +4. Wer nicht drauflegt, zieht alles zusammen und setzt aus.',
+
   // Mehrere an einem Gerät
   'start.local': 'Zusammen an einem Gerät',
   'local.people': 'Personen an diesem Gerät',
@@ -128,6 +132,9 @@ const de = {
   'table.menu': 'Menü',
   'table.sound': 'Ton',
   'table.drawCard': 'Karte ziehen',
+  'table.drawPending.one': '{count} Karte ziehen',
+  'table.drawPending.other': '{count} Karten ziehen',
+  'table.stackHint': 'Drauflegen oder {count} Karten ziehen',
   'table.direction': 'Spielrichtung',
   'table.cw': 'im Uhrzeigersinn',
   'table.ccw': 'gegen den Uhrzeigersinn',
@@ -223,7 +230,7 @@ const de = {
   'rules.draw2': '<b>+2:</b> Der Nächste zieht 2 Karten und setzt aus.',
   'rules.wild': '<b>Farbrad:</b> Du wählst die Farbe.',
   'rules.wild4': '<b>+4 Farbrad:</b> Du wählst die Farbe, der Nächste zieht 4 und setzt aus.',
-  'rules.noStack': 'Strafkarten werden nicht gestapelt.',
+  'rules.stack': '<b>Stapeln (Zusatzregel, vor dem Spiel einschaltbar):</b> Liegt eine +2 für dich, darfst du eine +2 oder +4 drauflegen, auf eine +4 nur eine +4. Dann trifft es den Nächsten mit allen Karten zusammen (4, 6, 8 …). Wer nicht drauflegt, zieht alle und setzt aus. Ohne diese Regel wird nicht gestapelt.',
   'rules.last': 'Bevor du deine vorletzte Karte legst, tippe auf <b>„Letzte Karte!“</b>. Vergisst du das, ziehst du 2 Strafkarten.',
   'rules.pointsTitle': 'Punkte',
   'rules.points': 'Wer zuerst keine Karten mehr hat, gewinnt die Runde und bekommt die Punkte aller Karten, die die anderen noch auf der Hand haben: Zahlen = Augenwert, Aktionskarten = 20, Farbrad-Karten = 50.',
@@ -258,6 +265,7 @@ const de = {
   'err.notInHand': 'Diese Karte hast du nicht',
   'err.onlyDrawnCard': 'Nur die gezogene Karte darf gelegt werden',
   'err.cardDoesNotFit': 'Diese Karte passt nicht',
+  'err.stackOrDraw': 'Jetzt geht nur eine passende +2 oder +4, sonst musst du ziehen',
   'err.chooseColor': 'Bitte eine Farbe wählen',
   // Fehler (Oberfläche)
   'err.notAllowed': 'Nicht erlaubt',
@@ -365,6 +373,10 @@ const en = {
   'solo.all.schwer': 'All hard',
   'solo.start': "Let's go",
 
+  // Zusatzregel Stapeln
+  'stack.title': 'Stack +2 and +4',
+  'stack.help': 'You can put +2 or +4 on a +2, but only +4 on a +4. Whoever doesn’t add one draws the whole total and misses a turn.',
+
   // Mehrere an einem Gerät
   'start.local': 'Together on one device',
   'local.people': 'People on this device',
@@ -420,6 +432,9 @@ const en = {
   'table.menu': 'Menu',
   'table.sound': 'Sound',
   'table.drawCard': 'Draw a card',
+  'table.drawPending.one': 'Draw {count} card',
+  'table.drawPending.other': 'Draw {count} cards',
+  'table.stackHint': 'Add a card or draw {count}',
   'table.direction': 'Direction of play',
   'table.cw': 'clockwise',
   'table.ccw': 'anticlockwise',
@@ -509,7 +524,7 @@ const en = {
   'rules.draw2': '<b>+2:</b> The next player draws 2 cards and misses a turn.',
   'rules.wild': '<b>Colour wheel:</b> You choose the colour.',
   'rules.wild4': '<b>+4 colour wheel:</b> You choose the colour, the next player draws 4 and misses a turn.',
-  'rules.noStack': 'Draw cards can’t be stacked.',
+  'rules.stack': '<b>Stacking (optional rule, switch it on before the game):</b> If a +2 is aimed at you, you can put a +2 or +4 on it; on a +4 only another +4. The next player then faces the whole total (4, 6, 8 …). Whoever doesn’t add a card draws them all and misses a turn. Without this rule there is no stacking.',
   'rules.last': 'Before you play your second-to-last card, tap <b>“Last card!”</b>. If you forget, you draw 2 penalty cards.',
   'rules.pointsTitle': 'Points',
   'rules.points': 'The first player with no cards left wins the round and scores the points of all cards still in the other players’ hands: numbers = face value, action cards = 20, colour wheel cards = 50.',
@@ -542,6 +557,7 @@ const en = {
   'err.notInHand': "You don't have that card",
   'err.onlyDrawnCard': 'You can only play the card you just drew',
   'err.cardDoesNotFit': "That card doesn't fit",
+  'err.stackOrDraw': 'Only a matching +2 or +4 works now, otherwise you have to draw',
   'err.chooseColor': 'Please choose a colour',
   'err.notAllowed': 'Not allowed',
   'err.notYourTurnYet': "It's not your turn yet",
@@ -646,6 +662,10 @@ const it = {
   'solo.all.schwer': 'Tutti difficili',
   'solo.start': 'Si parte!',
 
+  // Zusatzregel Stapeln
+  'stack.title': 'Accumulare +2 e +4',
+  'stack.help': 'Su un +2 si può giocare +2 o +4, su un +4 solo +4. Chi non aggiunge una carta pesca il totale e salta il turno.',
+
   // Mehrere an einem Gerät
   'start.local': 'Insieme su un dispositivo',
   'local.people': 'Persone su questo dispositivo',
@@ -701,6 +721,9 @@ const it = {
   'table.menu': 'Menu',
   'table.sound': 'Suono',
   'table.drawCard': 'Pesca una carta',
+  'table.drawPending.one': 'Pesca {count} carta',
+  'table.drawPending.other': 'Pesca {count} carte',
+  'table.stackHint': 'Aggiungi una carta o pescane {count}',
   'table.direction': 'Direzione di gioco',
   'table.cw': 'in senso orario',
   'table.ccw': 'in senso antiorario',
@@ -790,7 +813,7 @@ const it = {
   'rules.draw2': '<b>+2:</b> il giocatore successivo pesca 2 carte e salta il turno.',
   'rules.wild': '<b>Ruota dei colori:</b> scegli tu il colore.',
   'rules.wild4': '<b>+4 ruota dei colori:</b> scegli il colore, il giocatore successivo pesca 4 carte e salta il turno.',
-  'rules.noStack': 'Le carte +2 e +4 non si possono accumulare.',
+  'rules.stack': '<b>Accumulo (regola opzionale, si attiva prima della partita):</b> se ti tocca un +2, puoi giocarci sopra un +2 o un +4; su un +4 solo un altro +4. Il totale (4, 6, 8 …) passa al giocatore successivo. Chi non aggiunge una carta le pesca tutte e salta il turno. Senza questa regola non si accumula.',
   'rules.last': 'Prima di giocare la penultima carta tocca <b>«Ultima carta!»</b>. Se te ne dimentichi, peschi 2 carte di penalità.',
   'rules.pointsTitle': 'Punti',
   'rules.points': 'Chi resta per primo senza carte vince il round e prende i punti di tutte le carte rimaste in mano agli altri: numeri = valore indicato, carte azione = 20, carte con la ruota dei colori = 50.',
@@ -823,6 +846,7 @@ const it = {
   'err.notInHand': 'Non hai questa carta',
   'err.onlyDrawnCard': 'Puoi giocare solo la carta appena pescata',
   'err.cardDoesNotFit': 'Questa carta non va bene',
+  'err.stackOrDraw': 'Adesso va bene solo un +2 o +4 adatto, altrimenti devi pescare',
   'err.chooseColor': 'Scegli un colore',
   'err.notAllowed': 'Non consentito',
   'err.notYourTurnYet': 'Non è ancora il tuo turno',

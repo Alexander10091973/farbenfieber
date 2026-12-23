@@ -77,6 +77,10 @@ Farbwahl, +4 Farbwahl. Wer nicht kann, zieht eine Karte und darf sie sofort lege
 Wer seine vorletzte Karte ablegt, drückt vorher „**Letzte Karte!**“, sonst gibt es 2 Strafkarten. Wer zuerst keine Karten mehr hat, gewinnt
 und bekommt die Punkte der anderen Handkarten (Zahl = Wert, Aktionskarte 20, Farbwahl 50).
 
+**Zusatzregel „+2 und +4 stapeln“** (Schalter vor dem Spielstart, Standard aus): Auf +2 darf man +2 oder +4 legen,
+auf +4 nur +4. Die Karten addieren sich (4, 6, 8 …), wer nicht drauflegt, zieht alle und setzt aus.
+Bei Online-Spielen entscheidet, wer das Spiel eröffnet.
+
 ## Entwicklung
 
 Kein Build-Schritt, reines HTML/CSS/JS. Lokal starten: `python3 -m http.server` und http://localhost:8000 öffnen.

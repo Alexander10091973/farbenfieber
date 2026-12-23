@@ -34,7 +34,8 @@ IDs eindeutig, z. B. `'r7a'`, `'w4c'`. Punkte: Zahl = Wert, skip/reverse/draw2 =
 ## Regeln
 - 2–6 Spieler, jeder 7 Karten. Startkarte: so lange ziehen, bis eine Zahlenkarte oben liegt.
 - Spielbar: gleiche Farbe (bzw. aktuelle Wunschfarbe `state.color`) oder gleicher Wert, oder wild/wild4 (immer erlaubt, keine Anfechtung).
-- skip: nächster setzt aus. reverse: Richtung wechselt; bei 2 Spielern wirkt sie wie skip. draw2: nächster zieht 2 und setzt aus. wild4: nächster zieht 4 und setzt aus. Kein Stapeln.
+- skip: nächster setzt aus. reverse: Richtung wechselt; bei 2 Spielern wirkt sie wie skip. draw2: nächster zieht 2 und setzt aus. wild4: nächster zieht 4 und setzt aus. Ohne Zusatzregel kein Stapeln.
+- Zusatzregel Stapeln (`createGame({stackDraw:true})`, Einstellung `stackDraw`, Standard aus): Auf eine offene +2 passt +2 oder +4, auf eine offene +4 nur +4 (Farbe egal). Die Summe steht in `state.pendingDraw`. Hat der Nächste nichts zum Drauflegen, zieht er sofort alles und setzt aus; sonst kommt er dran und kann drauflegen oder per `draw` alles ziehen (danach ist sein Zug vorbei). Ist die letzte Karte eine +2/+4, zieht der Nächste die Summe ohne Stapelmöglichkeit und die Runde endet.
 - Ziehen: Spieler am Zug kann statt Legen 1 Karte ziehen. Ist sie spielbar, darf er nur diese legen oder `pass`; sonst ist der Zug automatisch vorbei. (Phase `'drawn'`.)
 - "Letzte Karte": Wer mit einem Zug auf 1 Karte kommt, muss die Aktion `play` mit `callLast: true` senden, sonst zieht er automatisch 2 Strafkarten (Event `penalty`).
 - Nachziehstapel leer → Ablagestapel außer oberster Karte mischen.
@@ -44,7 +45,7 @@ IDs eindeutig, z. B. `'r7a'`, `'w4c'`. Punkte: Zahl = Wert, skip/reverse/draw2 =
 ```js
 export const COLORS = ['red','yellow','green','blue'];
 export function createDeck() -> Card[]
-export function createGame({ players: [{id, name, isBot, botLevel}], seed?: number }) -> State
+export function createGame({ players: [{id, name, isBot, botLevel}], seed?: number, stackDraw?: boolean }) -> State
 export function isPlayable(card, topCard, color) -> boolean
 export function legalActions(state, playerId) -> Action[]   // leer, wenn nicht am Zug
 export function applyAction(state, playerId, action) -> { ok: boolean, error?: string, state, events: Event[] }
@@ -55,12 +56,12 @@ export function cardPoints(card) -> number
 Action: `{type:'play', cardId, chosenColor?, callLast?}` | `{type:'draw'}` | `{type:'pass'}`
 (`chosenColor` Pflicht bei wild/wild4, eine aus COLORS.)
 
-State (intern, JSON-serialisierbar, kein Function/Map): `{ players:[{id,name,isBot,botLevel,hand:Card[]}], drawPile, discard, color, current (index), direction (1|-1), phase: 'play'|'drawn'|'over', drawnCardId, winnerId, scores:{[id]:number}, turn (Zähler), rngState, log: LogEntry[] (letzte 30) }`
+State (intern, JSON-serialisierbar, kein Function/Map): `{ players:[{id,name,isBot,botLevel,hand:Card[]}], drawPile, discard, color, current (index), direction (1|-1), phase: 'play'|'drawn'|'over', drawnCardId, stackDraw, pendingDraw, winnerId, scores:{[id]:number}, turn (Zähler), rngState, log: LogEntry[] (letzte 30) }`
 LogEntry ist sprachneutral: `{ k, p }`, z. B. `{k:'play', p:{name, card:{color,value}}}`, `{k:'choose', p:{name,color}}`, `{k:'draws', p:{name}}`, `{k:'mustDraw', p:{name,count}}`, `{k:'win', p:{name,points}}`. Text erzeugt jedes Gerät selbst mit `i18n.logText(entry)` (Schlüssel `log.<k>`).
 `applyAction` liefert bei Fehlern `{ok:false, code, error}`: `code` = i18n-Schlüssel `err.<code>`, `error` = deutscher Klartext.
 Seedbarer PRNG (z. B. mulberry32) in `rngState`, damit Tests deterministisch sind.
 
-View: `{ me: playerId, hand: Card[], players:[{id,name,isBot,cardCount}], topCard, color, currentPlayerId, direction, drawPileCount, phase, drawnCardId (nur wenn ich es bin, sonst null), winnerId, scores, turn, log, legal: Action[] }`
+View: `{ me: playerId, hand: Card[], players:[{id,name,isBot,cardCount}], topCard, color, currentPlayerId, direction, drawPileCount, phase, drawnCardId (nur wenn ich es bin, sonst null), pendingDraw, winnerId, scores, turn, log, legal: Action[] }`
 
 Event: `{type:'play'|'draw'|'pass'|'skip'|'reverse'|'draw2'|'wild4'|'color'|'penalty'|'reshuffle'|'win', playerId, ...}` (für Animationen/Töne).
 
@@ -84,7 +85,7 @@ PeerJS-ID des Hosts: `'farbenfieber-' + code`. Öffentlicher PeerJS-Cloud-Server
 `clientId` ist eine dauerhafte zufällige ID pro Gerät (localStorage) → Wiederverbinden nach Funkloch übernimmt den alten Platz. Client versucht automatisch neu zu verbinden (exponentiell bis 30 s). Heartbeat alle 5 s.
 Nachrichten (JSON):
 Client→Host: `{t:'hello', name, clientId}`, `{t:'action', action}`, `{t:'ping'}`
-Host→Client: `{t:'lobby', players:[{id,name,isBot,connected}], hostName}`, `{t:'view', view}`, `{t:'events', events}`, `{t:'error', code, message}` (code wird beim Empfänger übersetzt), `{t:'kicked'}`, `{t:'pong'}`, `{t:'end', result}`
+Host→Client: `{t:'lobby', players:[{id,name,isBot,connected}], hostName, stack}`, `{t:'view', view}`, `{t:'events', events}`, `{t:'error', code, message}` (code wird beim Empfänger übersetzt), `{t:'kicked'}`, `{t:'pong'}`, `{t:'end', result}`
 Raum max. 6 Plätze (Menschen + Bots). Zusätzlich exportieren: `export function createLoopbackPair()` o. ä. NICHT nötig; aber net.js muss ohne `window.Peer` importierbar sein (Fehler erst beim Aufruf), damit Node-Tests andere Module laden können.
 
 ## storage.js

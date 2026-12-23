@@ -103,16 +103,17 @@ test('Bot gibt null zurück, wenn nicht am Zug', () => {
   assert.equal(chooseAction(viewFor(s, 'p1'), 'mittel'), null);
 });
 
-test('Simulation: 300 komplette Bot-Spiele (2–6 Spieler, gemischte Stärken)', () => {
+for (const stackDraw of [false, true]) test(`Simulation: 300 komplette Bot-Spiele (2–6 Spieler, gemischte Stärken${stackDraw ? ', mit Stapeln' : ''})`, () => {
   const rng = mulberry32(12345);
   let totalTurns = 0;
+  let maxPending = 0;
   const wins = { leicht: 0, mittel: 0, schwer: 0 };
   for (let g = 0; g < 300; g++) {
     const n = 2 + (g % 5);
     const players = Array.from({ length: n }, (_, i) => ({
       id: 'b' + i, name: 'Bot' + i, isBot: true, botLevel: LEVELS[Math.floor(rng() * 3)],
     }));
-    let s = createGame({ players, seed: g * 7919 + 1 });
+    let s = createGame({ players, seed: g * 7919 + 1, stackDraw });
     assert.equal(total(s), 108);
     let steps = 0;
     while (s.phase !== 'over') {
@@ -126,6 +127,7 @@ test('Simulation: 300 komplette Bot-Spiele (2–6 Spieler, gemischte Stärken)',
       const r = applyAction(s, cur.id, action);
       assert.ok(r.ok, r.error);
       s = r.state;
+      maxPending = Math.max(maxPending, s.pendingDraw);
       assert.equal(total(s), 108, 'Kartenzahl verletzt');
       const ids = new Set([...s.drawPile, ...s.discard, ...s.players.flatMap((p) => p.hand)].map((c) => c.id));
       assert.equal(ids.size, 108, 'doppelte Karte');
@@ -140,6 +142,7 @@ test('Simulation: 300 komplette Bot-Spiele (2–6 Spieler, gemischte Stärken)',
     wins[w.botLevel]++;
     totalTurns += steps;
   }
+  assert.ok(stackDraw ? maxPending >= 4 : maxPending === 0, `maxPending ${maxPending}`);
   console.log('Durchschnittliche Aktionen pro Spiel:', (totalTurns / 300).toFixed(1), 'Siege:', wins);
 });
 

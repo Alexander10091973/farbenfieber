@@ -12,6 +12,7 @@ const ASSETS = [
   './js/local.js',
   './js/net.js',
   './js/storage.js',
+  './js/online.js',
   './js/i18n.js',
   './js/version.js',
   './js/install.js',

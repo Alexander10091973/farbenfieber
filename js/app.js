@@ -3,6 +3,7 @@ import * as engine from './engine.js';
 import * as bots from './bots.js';
 import * as net from './net.js';
 import * as storage from './storage.js';
+import * as online from './online.js';
 import * as ui from './ui.js';
 import * as install from './install.js';
 import { MAX_SEATS, MIN_HUMANS, buildSeats, seatInFront } from './local.js';
@@ -36,7 +37,7 @@ let soloBots = [];
 let localHumans = null;      // Namen der Personen an diesem Gerät
 let localBots = null;
 let joinState = { code: '', status: '', error: '' };
-let boardState = { tab: 'local' };
+let boardState = { tab: 'local', room: '' };
 let settingsMsg = null;
 let boardView = null;        // zuletzt gezeigte Bestenliste (für Sprachwechsel)
 let endView = null;          // zuletzt gezeigtes Rundenende (für Sprachwechsel)
@@ -170,11 +171,13 @@ async function showBoard(tab = boardState.tab) {
   setScreen('board');
   const local = storage.getLocalResults();
   const recent = local.slice(-10).reverse();
-  const showB = (args) => { boardView = args; ui.leaderboard(args); };
+  const tabs = online.enabled() ? ['local', 'rooms', 'public', ...(settings.githubToken ? ['github'] : [])] : ['local', 'github'];
+  const showB = (args) => { boardView = { tabs, ...args }; ui.leaderboard(boardView); };
   if (tab === 'local') {
     showB({ tab, stats: storage.computeStats(local), recent, myName: myName() });
     return;
   }
+  if (tab === 'rooms' || tab === 'public') { await showOnlineBoard(tab, showB); return; }
   if (!settings.githubToken) {
     showB({ tab, noToken: true, myName: myName() });
     return;
@@ -188,6 +191,34 @@ async function showBoard(tab = boardState.tab) {
   } catch (e) {
     if (screen !== 'board' || boardState.tab !== 'github') return;
     showB({ tab, error: errObj(e, 'board.loadFailed'), myName: myName() });
+  }
+}
+
+async function showOnlineBoard(tab, showB) {
+  const rooms = online.getRooms();
+  if (!rooms.some((r) => r.key === boardState.room)) boardState.room = '';
+  const room = boardState.room;
+  const common = { tab, myName: myName(), ...(tab === 'rooms' ? { rooms, room } : {}) };
+  const stale = () => screen !== 'board' || boardState.tab !== tab || boardState.room !== room;
+  showB({ ...common, loading: true });
+  try {
+    await online.flush();
+    const list = tab === 'rooms' ? await online.fetchRooms(room) : await online.fetchPublic();
+    if (!stale()) showB({ ...common, stats: storage.computeStats(list), recent: list.slice(0, 20) });
+  } catch (e) {
+    if (!stale()) showB({ ...common, error: errObj(e, 'online.failed') });
+  }
+}
+
+/** Ergebnis in die Gesamtliste stellen oder zurückziehen. true, wenn es geklappt hat. */
+async function setPublished(key, result, on) {
+  try {
+    await online.setPublished(key, result, on);
+    ui.toast(t(on ? 'toast.published' : 'toast.unpublished'), 'good');
+    return true;
+  } catch (e) {
+    ui.toast(errText(errObj(e, 'online.failed')), 'warn', 4000);
+    return false;
   }
 }
 
@@ -348,7 +379,13 @@ function onLocalRoundOver() {
   const result = buildResult();
   game.result = result;
   storage.saveResultLocal(result);
-  if (game.mode === 'host' && host?.room) host.room.broadcast({ t: 'end', result });
+  const inRoom = game.mode === 'host' && !!host?.room;
+  if (inRoom) host.room.broadcast(endMessage(host, result));
+  const roomKey = inRoom && online.enabled() ? host.key : '';
+  if (roomKey) {
+    online.rememberRoom({ key: roomKey, code: host.code, hostName: myName(), isHost: true, date: result.date });
+    online.submitResult(roomKey, result);
+  }
   // Ein Gerät: Jede Person am Gerät zählt als „wir“
   const winner = game.state.players.find((p) => p.id === game.state.winnerId);
   const iWon = game.mode === 'local' ? !winner?.isBot : game.state.winnerId === game.myId;
@@ -364,21 +401,33 @@ function onLocalRoundOver() {
   setTimeout(() => {
     if (!game || myGen !== gen || screen !== 'table') return;
     showRoundEnd(result, game.mode === 'local' ? null : game.state.players.find((p) => p.id === game.myId)?.name, true,
-      settings.githubToken ? 'end.noteUploading' : 'end.noteLocalOnly');
+      roomKey ? 'end.noteRoom' : settings.githubToken ? 'end.noteUploading' : online.enabled() ? 'end.noteLocal' : 'end.noteLocalOnly',
+      roomKey);
   }, END_SCREEN_DELAY_MS);
 }
 
+/** Mit Raumschlüssel, damit auch die Gäste die Raumliste sehen (ältere App-Versionen ignorieren ihn). */
+function endMessage(h, result) {
+  return { t: 'end', result, ...(online.enabled() ? { board: { key: h.key, code: h.code, hostName: myName() } } : {}) };
+}
+
 // noteKey: i18n-Schlüssel des Hinweises (wird bei Sprachwechsel neu übersetzt)
-function showRoundEnd(result, meName, canRestart, noteKey) {
+// roomKey: nur beim Host eines Raums mit Online-Bestenliste; zeigt den Knopf „Ergebnis veröffentlichen“
+function showRoundEnd(result, meName, canRestart, noteKey, roomKey = '') {
   setScreen('end');
   keepAwake(false);
-  endView = { result, meName, canRestart, noteKey };
+  endView = { result, meName, canRestart, noteKey, roomKey, publish: roomKey ? { on: false, busy: false } : null };
+  renderRoundEnd();
+}
+
+function renderRoundEnd() {
+  const { result, meName, canRestart, noteKey, publish } = endView;
   const rows = result.players.map((p) => ({ ...p, winner: p.name === result.winner, me: p.name === meName }))
     .sort((a, b) => (b.winner - a.winner) || (a.points - b.points) || (a.cards - b.cards));
   ui.roundEnd({
     rows, winnerName: result.winner, winnerPoints: result.winnerPoints,
     iWon: result.winner === meName, canRestart,
-    trophy: result.winner === meName || (result.mode === 'local' && rows.some((r) => r.winner && !r.isBot)), note: noteKey ? t(noteKey) : ''
+    trophy: result.winner === meName || (result.mode === 'local' && rows.some((r) => r.winner && !r.isBot)), note: noteKey ? t(noteKey) : '', publish
   });
 }
 
@@ -538,6 +587,7 @@ async function openHost() {
   leaveAll(true);
   host = {
     room: null, code: '', status: 'starting', offlineSince: {},
+    key: online.makeRoomKey(),   // geheim, für die Raumliste (nicht der fünfstellige Raumcode)
     seats: [{ id: settings.clientId, name: myName(), isBot: false, connected: true }]
   };
   setScreen('lobby');
@@ -605,7 +655,7 @@ function onClientJoin(h, id, hello) {
     broadcastLobby();
     if (game && game.mode === 'host') {
       h.room.sendTo(id, { t: 'view', view: engine.viewFor(game.state, id) });
-      if (game.ended && game.result) h.room.sendTo(id, { t: 'end', result: game.result });
+      if (game.ended && game.result) h.room.sendTo(id, endMessage(h, game.result));
       if (!game.ended) scheduleNext();
       rerender();
     }
@@ -813,6 +863,7 @@ function onHostMessage(c, msg) {
       if (!result || c.result?.id === result.id) break;
       c.result = result;
       storage.saveResultLocal(result);
+      if (msg.board) online.rememberRoom({ ...msg.board, isHost: false, date: result.date });
       const meName = c.view?.players.find((p) => p.id === settings.clientId)?.name || myName();
       const myView = c.view;
       setTimeout(() => {
@@ -961,7 +1012,24 @@ const actions = {
   },
 
   'board-tab': (el) => showBoard(el.dataset.tab),
-  'board-reload': () => showBoard('github'),
+  'board-reload': () => showBoard(),
+  'board-publish': async (el) => {
+    const r = boardView?.recent?.find((x) => x.id === el.dataset.id);
+    if (!r?.roomKey) return;
+    el.disabled = true;
+    const ok = await setPublished(r.roomKey, r, !r.pub);
+    if (ok) r.pub = !r.pub;
+    if (screen === 'board' && boardView?.recent?.includes(r)) ui.leaderboard(boardView);
+  },
+  'end-publish': async () => {
+    const v = endView;
+    if (!v?.publish || v.publish.busy) return;
+    v.publish.busy = true;
+    renderRoundEnd();
+    const ok = await setPublished(v.roomKey, v.result, !v.publish.on);
+    v.publish = { on: ok ? !v.publish.on : v.publish.on, busy: false };
+    if (screen === 'end' && endView === v) renderRoundEnd();
+  },
 
   'settings-test': async () => {
     const vals = readSettingsForm();
@@ -1016,6 +1084,10 @@ document.addEventListener('click', (e) => {
   if (!el || el.disabled) return;
   const fn = actions[el.dataset.act];
   if (fn) { e.preventDefault(); fn(el, e); }
+});
+
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'board-room') { boardState.room = e.target.value; showBoard('rooms'); }
 });
 
 document.addEventListener('input', (e) => {
@@ -1087,10 +1159,7 @@ function rerenderScreen(keepSettings) {
     case 'lobby': renderHostLobby(); break;
     case 'clientLobby': renderClientLobby(); break;
     case 'table': rerender(); break;
-    case 'end': if (endView) {
-      const { result, meName, canRestart, noteKey } = endView;
-      showRoundEnd(result, meName, canRestart, noteKey);
-    } break;
+    case 'end': if (endView) renderRoundEnd(); break;
     default: break;
   }
 }
@@ -1108,6 +1177,7 @@ function boot() {
   if (raum) showJoin(raum);
   else showStart();
   if (settings.githubToken && storage.flushPending) storage.flushPending().catch(() => {});
+  online.flush();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
   }

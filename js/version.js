@@ -1,6 +1,6 @@
 // Farbenfieber – Versionsnummer, sichtbar auf dem Startbildschirm und in den Einstellungen.
 // Muss zu android:versionName in android/AndroidManifest.xml passen (prüft tests/version.test.mjs).
-export const VERSION = '1.9';
+export const VERSION = '1.10';
 
 const ANDROID_HOST = 'appassets.androidplatform.net';   // siehe MainActivity.java
 

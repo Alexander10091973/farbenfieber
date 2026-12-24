@@ -207,6 +207,7 @@ const de = {
   // Bestenliste
   'board.loading': 'Lade Ergebnisse von GitHub …',
   'board.empty': 'Noch keine Ergebnisse.',
+  'board.emptyLocal': 'Noch keine Ergebnisse. Hier stehen nur zu Ende gespielte Runden, die auf genau diesem Weg gespielt wurden. Browser und installierte App führen getrennte Listen.',
   'board.name': 'Name',
   'board.games': 'Spiele',
   'board.wins': 'Siege',
@@ -217,7 +218,7 @@ const de = {
   'board.solo': 'Solo',
   'board.local': 'Lokal',
   'board.reload': 'Neu laden',
-  'board.noToken': 'Kein GitHub-Token eingetragen. Trage in den Einstellungen einen Token ein, um die gemeinsame Bestenliste zu sehen.',
+  'board.noToken': 'Die gemeinsame Bestenliste ist auf diesem Gerät noch nicht eingerichtet. Dafür in den Einstellungen einen GitHub-Token eintragen. Bisherige Spiele werden dann nachgeladen.',
   'board.loadFailed': 'Laden fehlgeschlagen',
 
   // Einstellungen
@@ -259,6 +260,7 @@ const de = {
   'confirm.leave': 'Verlassen',
   'confirm.stay': 'Weiterspielen',
   'toast.uploadOk': 'Ergebnis bei GitHub gespeichert',
+  'toast.uploadedAll': 'Bisherige Spiele bei GitHub gespeichert',
   'toast.uploadFailed': 'GitHub-Upload fehlgeschlagen – wird später erneut versucht',
   'toast.back': '{name} ist wieder da',
   'toast.joined': '{name} ist beigetreten',
@@ -520,6 +522,7 @@ const en = {
 
   'board.loading': 'Loading results from GitHub …',
   'board.empty': 'No results yet.',
+  'board.emptyLocal': 'No results yet. This list only shows finished rounds played right here. The browser and the installed app keep separate lists.',
   'board.name': 'Name',
   'board.games': 'Games',
   'board.wins': 'Wins',
@@ -530,7 +533,7 @@ const en = {
   'board.solo': 'Solo',
   'board.local': 'This device',
   'board.reload': 'Reload',
-  'board.noToken': 'No GitHub token set. Add a token in Settings to see the shared leaderboard.',
+  'board.noToken': 'The shared leaderboard is not set up on this device yet. Add a GitHub token in Settings. Earlier games will then be uploaded too.',
   'board.loadFailed': 'Loading failed',
 
   'settings.language': 'Language',
@@ -569,6 +572,7 @@ const en = {
   'confirm.leave': 'Leave',
   'confirm.stay': 'Keep playing',
   'toast.uploadOk': 'Result saved to GitHub',
+  'toast.uploadedAll': 'Earlier games saved to GitHub',
   'toast.uploadFailed': 'GitHub upload failed – will try again later',
   'toast.back': '{name} is back',
   'toast.joined': '{name} joined',
@@ -826,6 +830,7 @@ const it = {
 
   'board.loading': 'Caricamento dei risultati da GitHub …',
   'board.empty': 'Ancora nessun risultato.',
+  'board.emptyLocal': 'Ancora nessun risultato. Qui compaiono solo le partite terminate e giocate proprio qui. Il browser e l’app installata hanno classifiche separate.',
   'board.name': 'Nome',
   'board.games': 'Partite',
   'board.wins': 'Vittorie',
@@ -836,7 +841,7 @@ const it = {
   'board.solo': 'Solitario',
   'board.local': 'Questo dispositivo',
   'board.reload': 'Ricarica',
-  'board.noToken': 'Nessun token GitHub inserito. Aggiungi un token nelle Impostazioni per vedere la classifica condivisa.',
+  'board.noToken': 'La classifica condivisa non è ancora configurata su questo dispositivo. Aggiungi un token GitHub nelle Impostazioni. Verranno caricate anche le partite precedenti.',
   'board.loadFailed': 'Caricamento non riuscito',
 
   'settings.language': 'Lingua',
@@ -875,6 +880,7 @@ const it = {
   'confirm.leave': 'Esci',
   'confirm.stay': 'Continua a giocare',
   'toast.uploadOk': 'Risultato salvato su GitHub',
+  'toast.uploadedAll': 'Partite precedenti salvate su GitHub',
   'toast.uploadFailed': 'Caricamento su GitHub non riuscito: riproverò più tardi',
   'toast.back': '{name} è tornato',
   'toast.joined': '{name} è entrato',

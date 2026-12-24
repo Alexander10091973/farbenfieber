@@ -176,7 +176,7 @@ async function showBoard(tab = boardState.tab) {
     return;
   }
   if (!settings.githubToken) {
-    showB({ tab, error: { code: 'board.noToken' }, myName: myName() });
+    showB({ tab, noToken: true, myName: myName() });
     return;
   }
   showB({ tab, loading: true, myName: myName() });
@@ -977,9 +977,19 @@ const actions = {
     if (vals.iceServersJson.trim()) {
       try { JSON.parse(vals.iceServersJson); } catch (e) { ui.toast(t('err.iceInvalid'), 'warn'); return; }
     }
+    const before = settings;
     settings = storage.saveSettings(vals);
     ui.toast(t('toast.saved'), 'good');
-    if (settings.githubToken && storage.flushPending) storage.flushPending().catch(() => {});
+    if (settings.githubToken) {
+      // Neuer Token oder neues Repo: auch die bisherigen Spiele dieses Geräts hochladen
+      const isNew = settings.githubToken !== before.githubToken || settings.githubRepo !== before.githubRepo;
+      if (isNew) storage.queueLocalResults();
+      storage.flushPending().then((r) => {
+        if (!isNew) return;
+        if (r.remaining) ui.toast(t('toast.uploadFailed'), 'warn');
+        else if (r.sent) ui.toast(t('toast.uploadedAll'), 'good');
+      }).catch(() => {});
+    }
     showStart();
   }
 };

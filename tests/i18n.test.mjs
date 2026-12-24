@@ -68,7 +68,7 @@ test('errText: Codes, Fallbacks, Strings', () => {
   assert.equal(I.errText({ code: 'notYourTurn' }, 'en'), "It's not your turn");
   assert.equal(I.errText({ code: 'peer-unavailable', message: 'x' }, 'it').startsWith('Stanza non trovata'), true);
   assert.equal(I.errText({ code: 'gh.ok', params: { repo: 'a/b' } }, 'en'), 'Connection OK: a/b');
-  assert.equal(I.errText({ code: 'board.noToken' }, 'en').startsWith('No GitHub token'), true);
+  assert.equal(I.errText({ code: 'board.noToken' }, 'en').startsWith('The shared leaderboard'), true);
   assert.equal(I.errText({ code: 'unbekannt', message: 'Original' }, 'en'), 'Original');
   assert.equal(I.errText('Text'), 'Text');
   assert.equal(I.errText({}, 'en'), 'Error');

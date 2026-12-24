@@ -121,6 +121,12 @@ function addPending(results) {
   setPending(arr);
 }
 
+/** Merkt alle Spiele dieses Geräts zum Hochladen vor, z. B. wenn der Token erst später eingetragen wird. Doppelte erkennt putMonth an der id. */
+export function queueLocalResults() {
+  addPending(getLocalResults().filter((r) => r && r.id));
+  return getPending().length;
+}
+
 // ---------- Base64 UTF-8-sicher ----------
 export function utf8ToBase64(str) {
   const bytes = new TextEncoder().encode(str);

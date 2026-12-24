@@ -409,14 +409,12 @@ export function roundEnd({ rows, winnerName, winnerPoints, iWon, trophy = iWon, 
 
 // ---------- Bestenliste ----------
 const TAB_LABEL = { local: 'board.local', rooms: 'board.rooms', public: 'board.public' };
-export function leaderboard({ tab, tabs, stats, loading, error, noToken, recent, myName, rooms, room }) {
-  const isOnline = tab === 'rooms' || tab === 'public';
+export function leaderboard({ tab, tabs, stats, loading, error, recent, myName, rooms, room }) {
+  const isOnline = tab !== 'local';
   let body;
-  if (loading) body = `<p class="muted" style="text-align:center">${esc(t(isOnline ? 'board.loadingOnline' : 'board.loading'))}</p>`;
-  else if (noToken) body = `<p class="muted">${esc(t('board.noToken'))}</p>
-    <button class="btn small" data-act="go-settings">⚙️ ${esc(t('start.settings'))}</button>`;
+  if (loading) body = `<p class="muted" style="text-align:center">${esc(t('board.loading'))}</p>`;
   else if (error) body = `<p class="err">${esc(errText(error))}</p>`;
-  else if (!stats || !stats.length) body = `<p class="muted" style="text-align:center">${esc(t({ local: 'board.emptyLocal', rooms: 'board.emptyRooms', public: 'board.emptyPublic' }[tab] || 'board.empty'))}</p>`;
+  else if (!stats || !stats.length) body = `<p class="muted" style="text-align:center">${esc(t({ local: 'board.emptyLocal', rooms: 'board.emptyRooms', public: 'board.emptyPublic' }[tab]))}</p>`;
   else {
     body = `<table class="stats"><thead><tr><th>#</th><th>${esc(t('board.name'))}</th><th>${esc(t('board.games'))}</th><th>${esc(t('board.wins'))}</th><th>${esc(t('board.points'))}</th><th>${esc(t('board.rate'))}</th></tr></thead><tbody>
       ${stats.map((s, i) => `<tr class="${s.name === myName ? 'me' : ''}"><td>${i + 1}</td><td>${esc(s.name)}</td><td>${s.games}</td><td>${s.wins}</td><td>${s.points}</td><td>${Math.round((s.winRate || 0) * (s.winRate > 1 ? 1 : 100))}%</td></tr>`).join('')}
@@ -429,7 +427,7 @@ export function leaderboard({ tab, tabs, stats, loading, error, noToken, recent,
   render(`<div class="screen"><div class="wrap">
     ${topbar(t('start.board'))}
     <div class="seg tabs">
-      ${tabs.map((k) => `<button class="${tab === k ? 'on' : ''}" data-act="board-tab" data-tab="${k}">${esc(TAB_LABEL[k] ? t(TAB_LABEL[k]) : 'GitHub')}</button>`).join('')}
+      ${tabs.map((k) => `<button class="${tab === k ? 'on' : ''}" data-act="board-tab" data-tab="${k}">${esc(t(TAB_LABEL[k]))}</button>`).join('')}
     </div>
     ${isOnline ? `<p class="small muted" style="text-align:center">${esc(t(tab === 'rooms' ? 'board.roomsHelp' : 'board.publicHelp'))}</p>` : ''}
     ${rooms && rooms.length > 1 ? `<select id="board-room" class="board-room" aria-label="${esc(t('board.rooms'))}">
@@ -437,7 +435,7 @@ export function leaderboard({ tab, tabs, stats, loading, error, noToken, recent,
       ${rooms.map((r) => `<option value="${esc(r.key)}" ${r.key === room ? 'selected' : ''}>${esc(`${r.code} · ${r.hostName} · ${fmtDate(r.date)}`)}</option>`).join('')}
     </select>` : ''}
     <div class="panel">${body}</div>
-    ${tab !== 'local' && !loading && !noToken ? `<button class="btn small" data-act="board-reload" style="margin:0 auto 12px">↻ ${esc(t('board.reload'))}</button>` : ''}
+    ${isOnline && !loading ? `<button class="btn small" data-act="board-reload" style="margin:0 auto 12px">↻ ${esc(t('board.reload'))}</button>` : ''}
     ${recentHTML}
   </div></div>`);
 }
@@ -456,7 +454,7 @@ function fmtDate(iso) {
 }
 
 // ---------- Einstellungen ----------
-export function settingsScreen({ s, testMsg, testOk }) {
+export function settingsScreen({ s }) {
   const cur = getLang();
   render(`<div class="screen"><div class="wrap">
     ${topbar(t('start.settings'))}
@@ -471,16 +469,6 @@ export function settingsScreen({ s, testMsg, testOk }) {
       <label class="field" style="display:flex;align-items:center;gap:12px;min-height:44px;margin:0">
         <input id="set-sound" type="checkbox" ${s.sound !== false ? 'checked' : ''} style="width:26px;height:26px">
         <span style="margin:0;color:var(--text);font-size:1rem">${esc(t('settings.sound'))}</span></label>
-    </div>
-    <div class="panel">
-      <h3>${esc(t('settings.githubTitle'))}</h3>
-      <label class="field"><span>${esc(t('settings.token'))}</span>
-        <input id="set-token" type="password" autocomplete="off" spellcheck="false" value="${esc(s.githubToken || '')}" placeholder="github_pat_…">
-        <div class="help">${esc(t('settings.tokenHelp'))}</div></label>
-      <label class="field"><span>${esc(t('settings.repo'))}</span>
-        <input id="set-repo" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" value="${esc(s.githubRepo || '')}"></label>
-      <button class="btn small" data-act="settings-test">${esc(t('settings.test'))}</button>
-      ${testMsg ? `<p class="small ${testOk ? 'okc' : 'err'}" style="margin-top:10px">${esc(errText(testMsg))}</p>` : ''}
     </div>
     <div class="panel">
       <h3>${esc(t('settings.connTitle'))}</h3>
@@ -510,6 +498,10 @@ export function rulesScreen() {
       <p>${t('rules.last')}</p>
       <h3>${esc(t('rules.pointsTitle'))}</h3>
       <p>${t('rules.points')}</p>
+      <h3>${esc(t('start.board'))}</h3>
+      <p>${t('rules.board')}</p>
+      ${li(['rules.boardLocal', 'rules.boardRooms', 'rules.boardPublic'])}
+      <p>${t('rules.boardNote')}</p>
     </div>
   </div></div>`);
 }

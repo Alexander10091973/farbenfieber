@@ -90,22 +90,19 @@ Raum max. 6 Plätze (Menschen + Bots). Zusätzlich exportieren: `export function
 
 ## storage.js
 ```js
-export function getSettings() / saveSettings(obj)    // localStorage 'ff.settings': {playerName, clientId, githubToken, githubRepo:'Alexander10091973/farbenfieber-ergebnisse', iceServersJson, sound:true}
+export function getSettings() / saveSettings(obj)    // localStorage 'ff.settings': {playerName, clientId, iceServersJson, sound:true}
 export function saveResultLocal(result)               // localStorage 'ff.results' (Array, max 500)
 export function getLocalResults() -> Result[]
-export async function uploadResult(result)            // GitHub Contents API, s. u.; Fehler -> in Warteschlange 'ff.pending', später erneut
-export async function flushPending()
-export async function fetchRemoteResults() -> Result[] // liest alle Dateien aus results/ (oder Monats-Dateien)
 export function computeStats(results) -> [{name, games, wins, points, winRate}] sortiert nach wins
 ```
 Result: `{ id (uuid), date (ISO), mode:'solo'|'local'|'online', players:[{name,isBot,points (Handpunkte am Ende), cards}], winner: name, winnerPoints, rounds:1, durationSec }`
-GitHub: Datei pro Monat `results/YYYY-MM.json` (Array). Ablauf: GET `https://api.github.com/repos/{repo}/contents/results/YYYY-MM.json` (404 → neu), anhängen (dedupe per id), PUT mit `sha`, Base64 UTF-8-sicher. Bei 409/422 (sha-Konflikt) bis zu 3× erneut. Header `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`. Nur der Host eines Online-Spiels bzw. der Solo-Spieler lädt hoch; Clients speichern nur lokal. Ohne Token: nur lokal. Token wird nie ins Repo geschrieben.
+Online-Bestenlisten: `js/online.js` (Firebase Realtime Database, REST), Regeln in `database.rules.json`. Nur der Host lädt hoch, die Gäste bekommen den Raumschlüssel mit `end`.
 
 ## UI (ui.js/app.js)
 Bildschirme: Start (Name eingeben, Buttons "Allein gegen Bots", "Zusammen an einem Gerät", "Spiel eröffnen", "Spiel beitreten", "Bestenliste", "Einstellungen", "Regeln") ·
 Solo-Setup (1–5 Bots, Stärke je Bot) ·
 Ein-Gerät-Setup (2–6 Personen mit Namen, Bots optional, zusammen max. 6; Hand nach jedem Zug nach 1,5 s verdeckt, nächste Person deckt mit „Karten zeigen“ auf) · Lobby Host (Raumcode groß + teilen-Button via `navigator.share`/Link `?raum=CODE`, Spielerliste, Bots hinzufügen/entfernen bis 6, Start ab 2) ·
 Beitreten (Code eingeben, Link mit `?raum=` füllt automatisch) · Spieltisch (Gegner oben im Halbkreis mit Kartenanzahl, Ablage + Nachziehstapel Mitte, eigene Hand unten scrollbar/fächerförmig, Farbwahl-Dialog, Knopf "Letzte Karte!" (toggle, setzt callLast), Hinweis wer dran ist, Richtungsanzeige, Log-Zeile) ·
-Rundenende (Punkte, Nochmal, Menü) · Bestenliste (lokal + GitHub, Tabs) · Einstellungen (Name, GitHub-Token, Repo, TURN-JSON, Ton).
+Rundenende (Punkte, Nochmal, Menü) · Bestenliste (Lokal, Räume, Gesamt) · Einstellungen (Name, TURN-JSON, Ton).
 Touch-optimiert, Hochformat, `safe-area-inset`, keine Zoom-Gesten, große Tap-Ziele, Bot-Züge mit ~800 ms Verzögerung, kleine CSS-Animationen. WebAudio-Pieptöne optional.
 `apple-mobile-web-app-capable`, `theme-color`, Manifest `display: standalone`, `start_url: './'`.

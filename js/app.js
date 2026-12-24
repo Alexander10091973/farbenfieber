@@ -22,6 +22,7 @@ const BOT_NAMES = [
 ];
 
 // ---------- Zustand ----------
+storage.removeGithubData();
 let settings = storage.getSettings();
 let screen = 'start';
 let lastOn = false;          // „Letzte Karte!“-Schalter
@@ -38,7 +39,6 @@ let localHumans = null;      // Namen der Personen an diesem Gerät
 let localBots = null;
 let joinState = { code: '', status: '', error: '' };
 let boardState = { tab: 'local', room: '' };
-let settingsMsg = null;
 let boardView = null;        // zuletzt gezeigte Bestenliste (für Sprachwechsel)
 let endView = null;          // zuletzt gezeigtes Rundenende (für Sprachwechsel)
 
@@ -115,7 +115,7 @@ document.addEventListener('visibilitychange', () => {
 function showStart() {
   setScreen('start');
   ui.banner(null);
-  ui.startScreen({ name: settings.playerName || '', pending: storage.getPending ? storage.getPending().length : 0, install: install.showInstall() });
+  ui.startScreen({ name: settings.playerName || '', pending: online.pendingCount(), install: install.showInstall() });
 }
 
 function showSolo() {
@@ -161,7 +161,7 @@ function showJoin(prefill) {
 
 function showSettings() {
   setScreen('settings');
-  ui.settingsScreen({ s: settings, testMsg: settingsMsg?.message, testOk: settingsMsg?.ok });
+  ui.settingsScreen({ s: settings });
 }
 
 function showRules() { setScreen('rules'); ui.rulesScreen(); }
@@ -171,27 +171,10 @@ async function showBoard(tab = boardState.tab) {
   setScreen('board');
   const local = storage.getLocalResults();
   const recent = local.slice(-10).reverse();
-  const tabs = online.enabled() ? ['local', 'rooms', 'public', ...(settings.githubToken ? ['github'] : [])] : ['local', 'github'];
+  const tabs = online.enabled() ? ['local', 'rooms', 'public'] : ['local'];
   const showB = (args) => { boardView = { tabs, ...args }; ui.leaderboard(boardView); };
-  if (tab === 'local') {
-    showB({ tab, stats: storage.computeStats(local), recent, myName: myName() });
-    return;
-  }
-  if (tab === 'rooms' || tab === 'public') { await showOnlineBoard(tab, showB); return; }
-  if (!settings.githubToken) {
-    showB({ tab, noToken: true, myName: myName() });
-    return;
-  }
-  showB({ tab, loading: true, myName: myName() });
-  const myGen = gen;
-  try {
-    const remote = await storage.fetchRemoteResults();
-    if (screen !== 'board' || boardState.tab !== 'github' || myGen !== gen) return;
-    showB({ tab, stats: storage.computeStats(remote), recent: remote.slice(0, 10), myName: myName() });
-  } catch (e) {
-    if (screen !== 'board' || boardState.tab !== 'github') return;
-    showB({ tab, error: errObj(e, 'board.loadFailed'), myName: myName() });
-  }
+  if (tab === 'local') showB({ tab, stats: storage.computeStats(local), recent, myName: myName() });
+  else await showOnlineBoard(tab, showB);
 }
 
 async function showOnlineBoard(tab, showB) {
@@ -390,19 +373,11 @@ function onLocalRoundOver() {
   const winner = game.state.players.find((p) => p.id === game.state.winnerId);
   const iWon = game.mode === 'local' ? !winner?.isBot : game.state.winnerId === game.myId;
   beep(iWon ? 'win' : 'lose');
-  // Upload (nicht blockierend)
-  if (settings.githubToken) {
-    storage.uploadResult(result).then((r) => {
-      if (r && r.ok) ui.toast(t('toast.uploadOk'), 'good');
-      else if (r && !r.skipped) ui.toast(t('toast.uploadFailed'), 'warn');
-    }).catch(() => ui.toast(t('toast.uploadFailed'), 'warn'));
-  }
   const myGen = gen;
   setTimeout(() => {
     if (!game || myGen !== gen || screen !== 'table') return;
     showRoundEnd(result, game.mode === 'local' ? null : game.state.players.find((p) => p.id === game.myId)?.name, true,
-      roomKey ? 'end.noteRoom' : settings.githubToken ? 'end.noteUploading' : online.enabled() ? 'end.noteLocal' : 'end.noteLocalOnly',
-      roomKey);
+      roomKey ? 'end.noteRoom' : 'end.noteLocal', roomKey);
   }, END_SCREEN_DELAY_MS);
 }
 
@@ -920,7 +895,7 @@ const actions = {
   'go-host': () => openHost(),
   'go-join': () => { const inp = document.getElementById('in-name'); if (inp) saveName(inp.value); joinState.error = ''; showJoin(); },
   'go-board': () => showBoard('local'),
-  'go-settings': () => { settingsMsg = null; showSettings(); },
+  'go-settings': () => showSettings(),
   'go-rules': () => showRules(),
   'install': () => ui.installModal({ kind: install.currentKind(), direct: install.canPrompt() }),
   'install-close': () => ui.closeModal(),
@@ -1031,33 +1006,13 @@ const actions = {
     if (screen === 'end' && endView === v) renderRoundEnd();
   },
 
-  'settings-test': async () => {
-    const vals = readSettingsForm();
-    settingsMsg = { ok: false, message: { code: 'settings.testing' } };
-    showSettingsKeep(vals);
-    let r;
-    try { r = await storage.testGithubConnection(vals); } catch (e) { r = { ok: false, ...errObj(e, 'generic') }; }
-    settingsMsg = { ok: !!(r && r.ok), message: errObj(r || {}, r && r.ok ? 'gh.okPlain' : 'generic') };
-    if (screen === 'settings') showSettingsKeep(vals);
-  },
   'settings-save': () => {
     const vals = readSettingsForm();
     if (vals.iceServersJson.trim()) {
       try { JSON.parse(vals.iceServersJson); } catch (e) { ui.toast(t('err.iceInvalid'), 'warn'); return; }
     }
-    const before = settings;
     settings = storage.saveSettings(vals);
     ui.toast(t('toast.saved'), 'good');
-    if (settings.githubToken) {
-      // Neuer Token oder neues Repo: auch die bisherigen Spiele dieses Geräts hochladen
-      const isNew = settings.githubToken !== before.githubToken || settings.githubRepo !== before.githubRepo;
-      if (isNew) storage.queueLocalResults();
-      storage.flushPending().then((r) => {
-        if (!isNew) return;
-        if (r.remaining) ui.toast(t('toast.uploadFailed'), 'warn');
-        else if (r.sent) ui.toast(t('toast.uploadedAll'), 'good');
-      }).catch(() => {});
-    }
     showStart();
   }
 };
@@ -1066,16 +1021,9 @@ function readSettingsForm() {
   const val = (id) => (document.getElementById(id)?.value ?? '');
   return {
     playerName: val('set-name').trim().slice(0, 16),
-    githubToken: val('set-token').trim(),
-    githubRepo: val('set-repo').trim() || storage.DEFAULT_REPO || '',
     iceServersJson: val('set-ice'),
     sound: !!document.getElementById('set-sound')?.checked
   };
-}
-
-function showSettingsKeep(vals) {
-  setScreen('settings');
-  ui.settingsScreen({ s: { ...settings, ...vals }, testMsg: settingsMsg?.message, testOk: settingsMsg?.ok });
 }
 
 document.addEventListener('click', (e) => {
@@ -1149,11 +1097,11 @@ function changeLang(lang) {
 /** Zeichnet den aktuellen Bildschirm in der neuen Sprache neu (auch mitten im Spiel). */
 function rerenderScreen(keepSettings) {
   switch (screen) {
-    case 'start': ui.startScreen({ name: settings.playerName || '', pending: storage.getPending ? storage.getPending().length : 0 }); break;
+    case 'start': ui.startScreen({ name: settings.playerName || '', pending: online.pendingCount() }); break;
     case 'solo': ui.soloSetup({ bots: soloBots, stack: stackOn() }); break;
     case 'local': renderLocalSetup(); break;
     case 'join': ui.joinScreen({ code: joinState.code, name: settings.playerName || '', status: joinState.status, error: joinState.error }); break;
-    case 'settings': ui.settingsScreen({ s: { ...settings, ...(keepSettings || {}) }, testMsg: settingsMsg?.message, testOk: settingsMsg?.ok }); break;
+    case 'settings': ui.settingsScreen({ s: { ...settings, ...(keepSettings || {}) } }); break;
     case 'rules': ui.rulesScreen(); break;
     case 'board': if (boardView) ui.leaderboard(boardView); break;
     case 'lobby': renderHostLobby(); break;
@@ -1176,7 +1124,6 @@ function boot() {
   const raum = params.get('raum');
   if (raum) showJoin(raum);
   else showStart();
-  if (settings.githubToken && storage.flushPending) storage.flushPending().catch(() => {});
   online.flush();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));

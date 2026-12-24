@@ -1,5 +1,7 @@
 # Farbenfieber
 
+Was bisher gebaut wurde und wie es zusammenhängt: [docs/ZUSAMMENFASSUNG.md](docs/ZUSAMMENFASSUNG.md)
+
 Das bunte Ablegespiel für Familie und Freunde: 2 bis 6 Spieler online (WLAN oder Mobilfunk) zusammen an einem Gerät oder allein gegen 1 bis 5 Bots.
 Läuft als Web-App (PWA) auf iPhone (ab XS, iOS 16+) und Android, ohne App Store.
 
@@ -7,8 +9,8 @@ Läuft als Web-App (PWA) auf iPhone (ab XS, iOS 16+) und Android, ohne App Store
 
 1. Im Repo **Settings → Pages**: bei *Source* „**GitHub Actions**“ wählen.
 2. GitHub Pages für private Repos gibt es nur mit GitHub Pro. Ohne Pro: **Settings → General → Danger Zone → Change visibility → Public**.
-   Das ist unkritisch: Im App-Repo liegen keine Namen, Ergebnisse oder Passwörter. Die Ergebnisse liegen im separaten,
-   privaten Repo `farbenfieber-ergebnisse`.
+   Das ist unkritisch: Im App-Repo liegen keine Namen, Ergebnisse oder Passwörter. Die Ergebnisse liegen
+   auf den Handys und in der Datenbank (Abschnitt 4).
 3. Unter **Actions** den Lauf „Tests und Veröffentlichung“ starten (*Run workflow*) oder einfach etwas pushen.
    Danach ist die App erreichbar unter **https://alexander10091973.github.io/farbenfieber/**
 
@@ -43,30 +45,17 @@ Verbindung: direkt von Handy zu Handy (WebRTC), vermittelt über den kostenlosen
 klappt die direkte Verbindung nicht; dann hilft ein TURN-Server, den man unter *Einstellungen → Verbindung* als JSON eintragen kann,
 z. B. `[{"urls":"turn:example.com:3478","username":"…","credential":"…"}]`.
 
-## 4. Ergebnisse zentral in GitHub speichern
+## 4. Bestenlisten
 
-Jedes Gerät speichert Ergebnisse lokal. Zusätzlich lädt das Gerät, das ein Spiel eröffnet (bzw. das Solo-Spiel spielt),
-das Ergebnis in das private Repo **`Alexander10091973/farbenfieber-ergebnisse`** hoch, Datei `results/JJJJ-MM.json`.
-
-Einrichten (nur auf deinem Handy nötig, oder auf jedem, das hochladen soll):
-1. https://github.com/settings/personal-access-tokens/new öffnen (*Fine-grained token*).
-2. *Repository access*: „Only select repositories“ → `farbenfieber-ergebnisse`.
-3. *Permissions → Repository permissions → Contents*: **Read and write**. Ablaufdatum nach Wunsch.
-4. Token kopieren, in der App unter **Einstellungen → GitHub-Token** einfügen, „Verbindung testen“.
-
-Der Token bleibt nur auf dem Gerät gespeichert. Beim Eintragen werden auch die bisherigen Spiele dieses Geräts hochgeladen. Ohne Netz werden Ergebnisse gesammelt und später nachgeladen.
-Die **Bestenliste** zeigt die lokalen Ergebnisse und (mit Token) die zentralen aus GitHub.
-Lokal zählt jeder Browser und die installierte App für sich, mit getrennten Listen. Abgebrochene Runden werden nicht gespeichert.
-
-## 5. Raumliste und Gesamtliste (Firebase)
-
-Die App nutzt eine Firebase Realtime Database (kostenloser Tarif Spark, Projekt `farbenfieber-e5355`). Ihre Adresse steht
-in `DB_URL` in `js/online.js`; ist sie leer, sind beide Listen aus. In der Bestenliste gibt es dafür zwei Reiter:
+Jedes Gerät speichert seine Ergebnisse. Browser und installierte App führen getrennte Listen, abgebrochene Runden zählen nicht.
+Einrichten muss niemand etwas. Ohne Netz werden Ergebnisse gesammelt und später nachgetragen. Die Bestenliste hat drei Reiter:
+- **Lokal**: alle Runden auf diesem Gerät, auch allein gegen Bots.
 - **Räume**: Ergebnisse der Räume, in denen dieses Gerät mitgespielt hat. Der Host würfelt dafür einen geheimen Schlüssel
   und schickt ihn nach jeder Runde an die Mitspieler; ohne Schlüssel ist nichts lesbar.
 - **Gesamt**: nur Ergebnisse, die der Host veröffentlicht hat (von Haus aus nichts). Zurückziehen können alle aus dem Raum.
 
-Bei Änderungen an `database.rules.json` den Text in der Firebase-Konsole unter *Regeln* ersetzen und veröffentlichen.
+Technik: Firebase Realtime Database im kostenlosen Tarif Spark. Die Adresse steht in `DB_URL` in `js/online.js`; ist sie leer,
+gibt es nur die lokale Liste. Bei Änderungen an `database.rules.json` den Text in der Firebase-Konsole unter *Regeln* ersetzen und veröffentlichen.
 Die Adresse ist kein Geheimnis, den Schutz übernehmen die Regeln. Test der Regeln: siehe `tests/online.test.mjs`.
 
 Grenzen: Es gibt keine Anmeldung. Wer die Technik kennt, könnte erfundene Ergebnisse in die Gesamtliste schreiben,

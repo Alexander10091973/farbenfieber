@@ -1,5 +1,5 @@
 // Farbenfieber Service Worker – Netzwerk zuerst, Cache offline.
-const CACHE = 'ff-v11';
+const CACHE = 'ff-v12';
 const ASSETS = [
   './',
   './index.html',
@@ -43,8 +43,8 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // GitHub-API und fremde Server (PeerJS-Signalisierung) nie cachen
-  if (url.hostname === 'api.github.com' || url.origin !== self.location.origin) return;
+  // Fremde Server (PeerJS-Signalisierung, Datenbank) nie cachen
+  if (url.origin !== self.location.origin) return;
 
   // APK-Download direkt durchlassen (sonst käme bei der Navigation index.html zurück)
   if (url.pathname.endsWith('.apk')) return;

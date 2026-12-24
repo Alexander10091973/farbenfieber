@@ -220,6 +220,22 @@ test('ohne Token nur lokal', async () => {
   assert.equal(S.getPending().length, 0);
 });
 
+test('Token erst später eingetragen: bisherige Spiele werden nachgeladen, nichts doppelt', async () => {
+  const gh = makeGitHub();
+  globalThis.fetch = gh.fetch;
+  const a = { id: 'alt-1', date: '2026-12-23T18:00:00.000Z', winner: 'Papa', players: [{ name: 'Papa' }] };
+  const b = { id: 'alt-2', date: '2026-12-23T18:10:00.000Z', winner: 'Sohn', players: [{ name: 'Sohn' }] };
+  S.saveResultLocal(a); S.saveResultLocal(b);
+  S.saveSettings({ githubToken: '' });
+  assert.equal((await S.uploadResult(a)).skipped, true);
+  S.saveSettings({ githubToken: 'tok123' });
+  assert.equal(S.queueLocalResults(), 2);
+  assert.deepEqual(await S.flushPending(), { sent: 2, remaining: 0 });
+  S.queueLocalResults();
+  await S.flushPending();
+  assert.deepEqual((await S.fetchRemoteResults()).map((r) => r.id).sort(), ['alt-1', 'alt-2']);
+});
+
 test('Fehlermeldungen 401/403/404 auf Deutsch', async () => {
   globalThis.fetch = makeGitHub({ status: 401 }).fetch;
   assert.equal((await S.uploadResult(result('e1'))).message, 'Token ungültig');

@@ -407,11 +407,13 @@ export function roundEnd({ rows, winnerName, winnerPoints, iWon, trophy = iWon, 
 }
 
 // ---------- Bestenliste ----------
-export function leaderboard({ tab, stats, loading, error, recent, myName }) {
+export function leaderboard({ tab, stats, loading, error, noToken, recent, myName }) {
   let body;
   if (loading) body = `<p class="muted" style="text-align:center">${esc(t('board.loading'))}</p>`;
+  else if (noToken) body = `<p class="muted">${esc(t('board.noToken'))}</p>
+    <button class="btn small" data-act="go-settings">⚙️ ${esc(t('start.settings'))}</button>`;
   else if (error) body = `<p class="err">${esc(errText(error))}</p>`;
-  else if (!stats || !stats.length) body = `<p class="muted" style="text-align:center">${esc(t('board.empty'))}</p>`;
+  else if (!stats || !stats.length) body = `<p class="muted" style="text-align:center">${esc(t(tab === 'local' ? 'board.emptyLocal' : 'board.empty'))}</p>`;
   else {
     body = `<table class="stats"><thead><tr><th>#</th><th>${esc(t('board.name'))}</th><th>${esc(t('board.games'))}</th><th>${esc(t('board.wins'))}</th><th>${esc(t('board.points'))}</th><th>${esc(t('board.rate'))}</th></tr></thead><tbody>
       ${stats.map((s, i) => `<tr class="${s.name === myName ? 'me' : ''}"><td>${i + 1}</td><td>${esc(s.name)}</td><td>${s.games}</td><td>${s.wins}</td><td>${s.points}</td><td>${Math.round((s.winRate || 0) * (s.winRate > 1 ? 1 : 100))}%</td></tr>`).join('')}
@@ -428,7 +430,7 @@ export function leaderboard({ tab, stats, loading, error, recent, myName }) {
       <button class="${tab === 'github' ? 'on' : ''}" data-act="board-tab" data-tab="github">GitHub</button>
     </div>
     <div class="panel">${body}</div>
-    ${tab === 'github' && !loading ? `<button class="btn small" data-act="board-reload" style="margin:0 auto 12px">↻ ${esc(t('board.reload'))}</button>` : ''}
+    ${tab === 'github' && !loading && !noToken ? `<button class="btn small" data-act="board-reload" style="margin:0 auto 12px">↻ ${esc(t('board.reload'))}</button>` : ''}
     ${recentHTML}
   </div></div>`);
 }

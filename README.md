@@ -54,8 +54,9 @@ Einrichten (nur auf deinem Handy nötig, oder auf jedem, das hochladen soll):
 3. *Permissions → Repository permissions → Contents*: **Read and write**. Ablaufdatum nach Wunsch.
 4. Token kopieren, in der App unter **Einstellungen → GitHub-Token** einfügen, „Verbindung testen“.
 
-Der Token bleibt nur auf dem Gerät gespeichert. Ohne Netz werden Ergebnisse gesammelt und später nachgeladen.
+Der Token bleibt nur auf dem Gerät gespeichert. Beim Eintragen werden auch die bisherigen Spiele dieses Geräts hochgeladen. Ohne Netz werden Ergebnisse gesammelt und später nachgeladen.
 Die **Bestenliste** zeigt die lokalen Ergebnisse und (mit Token) die zentralen aus GitHub.
+Lokal zählt jeder Browser und die installierte App für sich, mit getrennten Listen. Abgebrochene Runden werden nicht gespeichert.
 
 ## Sprache / Language / Lingua
 

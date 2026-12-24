@@ -67,8 +67,8 @@ test('t(): Platzhalter, Fallback auf Deutsch, Mehrzahl', () => {
 test('errText: Codes, Fallbacks, Strings', () => {
   assert.equal(I.errText({ code: 'notYourTurn' }, 'en'), "It's not your turn");
   assert.equal(I.errText({ code: 'peer-unavailable', message: 'x' }, 'it').startsWith('Stanza non trovata'), true);
-  assert.equal(I.errText({ code: 'gh.ok', params: { repo: 'a/b' } }, 'en'), 'Connection OK: a/b');
-  assert.equal(I.errText({ code: 'board.noToken' }, 'en').startsWith('The shared leaderboard'), true);
+  assert.equal(I.errText({ code: 'toast.joined', params: { name: 'Mia' } }, 'en'), 'Mia joined');
+  assert.equal(I.errText({ code: 'online.offline' }, 'en'), 'No connection to the leaderboard');
   assert.equal(I.errText({ code: 'unbekannt', message: 'Original' }, 'en'), 'Original');
   assert.equal(I.errText('Text'), 'Text');
   assert.equal(I.errText({}, 'en'), 'Error');

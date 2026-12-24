@@ -107,6 +107,9 @@ export function flush() {
   return run;
 }
 
+/** So viele Ergebnisse warten noch auf den Upload. */
+export const pendingCount = () => (enabled() ? read(QUEUE_KEY).length : 0);
+
 async function flushOnce() {
   for (const q of read(QUEUE_KEY)) {
     const path = `rooms/${q.key}/${q.id}`;

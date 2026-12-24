@@ -55,7 +55,7 @@ test('ohne Netz bleibt das Ergebnis in der Warteschlange und geht später raus',
 test('schon vorhandenes Ergebnis gilt als hochgeladen, ein abgelehntes hält andere nicht auf', async () => {
   reset();
   const key = online.makeRoomKey();
-  globalThis.fetch = async (url, o) => (o.method === 'PUT' ? json({ error: 'Permission denied' }, 401) : json(url.includes('da') ? { date: 'x' } : null));
+  globalThis.fetch = async (url, o) => (o.method === 'PUT' ? json({ error: 'Permission denied' }, 401) : json(url.endsWith('/da.json') ? { date: 'x' } : null));
   await online.submitResult(key, game('weg'));
   await online.submitResult(key, game('da'));
   assert.deepEqual(JSON.parse(mem.get('ff.roomQueue')).map((q) => q.id), ['weg']);

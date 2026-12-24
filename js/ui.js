@@ -388,7 +388,7 @@ export function tableScreen(view, opts = {}) {
 
 // ---------- Rundenende ----------
 /** rows: [{name, points, cards, isBot, winner, me}] sortiert */
-export function roundEnd({ rows, winnerName, winnerPoints, iWon, trophy = iWon, canRestart, note }) {
+export function roundEnd({ rows, winnerName, winnerPoints, iWon, trophy = iWon, canRestart, note, publish }) {
   render(`<div class="screen"><div class="wrap">
     <div class="trophy">${trophy ? '🏆' : '🎉'}</div>
     <h2 class="end-title">${esc(iWon ? t('table.youWon') : t('end.winner', { name: winnerName }))}</h2>
@@ -401,19 +401,22 @@ export function roundEnd({ rows, winnerName, winnerPoints, iWon, trophy = iWon, 
       <p class="small muted" style="margin:8px 0 0">${esc(t('end.explain'))}</p>
     </div>
     ${note ? `<p class="small muted" style="text-align:center">${esc(note)}</p>` : ''}
+    ${publish ? `<button class="btn" data-act="end-publish" ${publish.busy ? 'disabled' : ''}>${esc(publish.on ? '↩︎ ' + t('board.withdraw') : '🌍 ' + t('end.publish'))}</button>` : ''}
     <button class="btn primary" data-act="again" ${canRestart ? '' : 'disabled'}>${esc(canRestart ? '🔁 ' + t('end.again') : t('end.waitHost'))}</button>
     <button class="btn" data-act="end-menu">${esc(t('end.menu'))}</button>
   </div></div>`);
 }
 
 // ---------- Bestenliste ----------
-export function leaderboard({ tab, stats, loading, error, noToken, recent, myName }) {
+const TAB_LABEL = { local: 'board.local', rooms: 'board.rooms', public: 'board.public' };
+export function leaderboard({ tab, tabs, stats, loading, error, noToken, recent, myName, rooms, room }) {
+  const isOnline = tab === 'rooms' || tab === 'public';
   let body;
-  if (loading) body = `<p class="muted" style="text-align:center">${esc(t('board.loading'))}</p>`;
+  if (loading) body = `<p class="muted" style="text-align:center">${esc(t(isOnline ? 'board.loadingOnline' : 'board.loading'))}</p>`;
   else if (noToken) body = `<p class="muted">${esc(t('board.noToken'))}</p>
     <button class="btn small" data-act="go-settings">⚙️ ${esc(t('start.settings'))}</button>`;
   else if (error) body = `<p class="err">${esc(errText(error))}</p>`;
-  else if (!stats || !stats.length) body = `<p class="muted" style="text-align:center">${esc(t(tab === 'local' ? 'board.emptyLocal' : 'board.empty'))}</p>`;
+  else if (!stats || !stats.length) body = `<p class="muted" style="text-align:center">${esc(t({ local: 'board.emptyLocal', rooms: 'board.emptyRooms', public: 'board.emptyPublic' }[tab] || 'board.empty'))}</p>`;
   else {
     body = `<table class="stats"><thead><tr><th>#</th><th>${esc(t('board.name'))}</th><th>${esc(t('board.games'))}</th><th>${esc(t('board.wins'))}</th><th>${esc(t('board.points'))}</th><th>${esc(t('board.rate'))}</th></tr></thead><tbody>
       ${stats.map((s, i) => `<tr class="${s.name === myName ? 'me' : ''}"><td>${i + 1}</td><td>${esc(s.name)}</td><td>${s.games}</td><td>${s.wins}</td><td>${s.points}</td><td>${Math.round((s.winRate || 0) * (s.winRate > 1 ? 1 : 100))}%</td></tr>`).join('')}
@@ -422,17 +425,28 @@ export function leaderboard({ tab, stats, loading, error, noToken, recent, myNam
   const recentHTML = recent && recent.length ? `<div class="panel"><h3>${esc(t('board.recent'))}</h3><ul class="list">
     ${recent.map((r) => `<li><span class="name">${esc(fmtDate(r.date))} · ${esc(r.mode === 'online' ? t('board.online') : r.mode === 'local' ? t('board.oneDevice') : t('board.solo'))}<br>
       <span class="small muted">${esc((r.players || []).map((p) => p.name).join(', '))}</span></span>
-      <span class="tag host">🏆 ${esc(r.winner)} +${r.winnerPoints}</span></li>`).join('')}</ul></div>` : '';
+      <span class="tag host">🏆 ${esc(r.winner)} +${r.winnerPoints}</span>${publishRow(r)}</li>`).join('')}</ul></div>` : '';
   render(`<div class="screen"><div class="wrap">
     ${topbar(t('start.board'))}
     <div class="seg tabs">
-      <button class="${tab === 'local' ? 'on' : ''}" data-act="board-tab" data-tab="local">${esc(t('board.local'))}</button>
-      <button class="${tab === 'github' ? 'on' : ''}" data-act="board-tab" data-tab="github">GitHub</button>
+      ${tabs.map((k) => `<button class="${tab === k ? 'on' : ''}" data-act="board-tab" data-tab="${k}">${esc(TAB_LABEL[k] ? t(TAB_LABEL[k]) : 'GitHub')}</button>`).join('')}
     </div>
+    ${isOnline ? `<p class="small muted" style="text-align:center">${esc(t(tab === 'rooms' ? 'board.roomsHelp' : 'board.publicHelp'))}</p>` : ''}
+    ${rooms && rooms.length > 1 ? `<select id="board-room" class="board-room" aria-label="${esc(t('board.rooms'))}">
+      <option value="">${esc(t('board.allRooms'))}</option>
+      ${rooms.map((r) => `<option value="${esc(r.key)}" ${r.key === room ? 'selected' : ''}>${esc(`${r.code} · ${r.hostName} · ${fmtDate(r.date)}`)}</option>`).join('')}
+    </select>` : ''}
     <div class="panel">${body}</div>
-    ${tab === 'github' && !loading && !noToken ? `<button class="btn small" data-act="board-reload" style="margin:0 auto 12px">↻ ${esc(t('board.reload'))}</button>` : ''}
+    ${tab !== 'local' && !loading && !noToken ? `<button class="btn small" data-act="board-reload" style="margin:0 auto 12px">↻ ${esc(t('board.reload'))}</button>` : ''}
     ${recentHTML}
   </div></div>`);
+}
+
+/** Raumliste: Der Host kann veröffentlichen, zurückziehen können alle aus dem Raum. */
+function publishRow(r) {
+  if (!r.roomKey || (!r.pub && !r.isHost)) return '';
+  return `<span class="pub">${r.pub ? `<span class="tag on">🌍 ${esc(t('board.isPublic'))}</span>` : ''}
+    <button class="btn small" data-act="board-publish" data-id="${esc(r.id)}">${esc(t(r.pub ? 'board.withdraw' : 'board.publish'))}</button></span>`;
 }
 
 function fmtDate(iso) {

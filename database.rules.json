@@ -1,0 +1,58 @@
+{
+  "rules": {
+    "rooms": {
+      "$room": {
+        ".read": "$room.matches(/^[0-9a-f]{32}$/)",
+        "$game": {
+          ".write": "$room.matches(/^[0-9a-f]{32}$/) && !data.exists() && newData.exists()",
+          ".validate": "$game.length <= 40 && newData.hasChildren(['date', 'players', 'winner', 'winnerPoints'])",
+          "date": { ".validate": "newData.isString() && newData.val().matches(/^20[0-9-]{8}T[0-9:.]{8,12}Z$/)" },
+          "winner": { ".validate": "newData.isString() && newData.val().length <= 24" },
+          "winnerPoints": { ".validate": "newData.isNumber()" },
+          "durationSec": { ".validate": "newData.isNumber()" },
+          "pub": {
+            ".write": "$room.matches(/^[0-9a-f]{32}$/) && data.parent().exists()",
+            ".validate": "newData.isBoolean()"
+          },
+          "players": {
+            "$i": {
+              ".validate": "$i.matches(/^[0-5]$/) && newData.hasChildren(['name'])",
+              "name": { ".validate": "newData.isString() && newData.val().length <= 24" },
+              "isBot": { ".validate": "newData.isBoolean()" },
+              "points": { ".validate": "newData.isNumber()" },
+              "$x": { ".validate": false }
+            }
+          },
+          "$x": { ".validate": false }
+        }
+      }
+    },
+    "public": {
+      ".read": "query.orderByChild === 'date' && query.limitToLast <= 1000",
+      ".indexOn": "date",
+      "$game": {
+        ".write": "newData.exists() ? (!data.exists() && newData.parent().parent().child('proof').child($game).val().endsWith(':1')) : newData.parent().parent().child('proof').child($game).val().endsWith(':0')",
+        ".validate": "newData.hasChildren(['date', 'players', 'winner', 'winnerPoints'])",
+        "date": { ".validate": "newData.isString() && newData.val().matches(/^20[0-9-]{8}T[0-9:.]{8,12}Z$/)" },
+        "winner": { ".validate": "newData.isString() && newData.val().length <= 24" },
+        "winnerPoints": { ".validate": "newData.isNumber()" },
+        "durationSec": { ".validate": "newData.isNumber()" },
+        "players": {
+          "$i": {
+            ".validate": "$i.matches(/^[0-5]$/) && newData.hasChildren(['name'])",
+            "name": { ".validate": "newData.isString() && newData.val().length <= 24" },
+            "isBot": { ".validate": "newData.isBoolean()" },
+            "points": { ".validate": "newData.isNumber()" },
+            "$x": { ".validate": false }
+          }
+        },
+        "$x": { ".validate": false }
+      }
+    },
+    "proof": {
+      "$game": {
+        ".write": "newData.isString() && newData.val().matches(/^[0-9a-f]{32}:[01]$/) && (!data.exists() || data.val().replace(':1', '').replace(':0', '') === newData.val().replace(':1', '').replace(':0', '')) && newData.parent().parent().child('rooms').child(newData.val().replace(':1', '').replace(':0', '')).child($game).exists()"
+      }
+    }
+  }
+}

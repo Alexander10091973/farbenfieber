@@ -85,7 +85,7 @@ PeerJS-ID des Hosts: `'farbenfieber-' + code`. Öffentlicher PeerJS-Cloud-Server
 `clientId` ist eine dauerhafte zufällige ID pro Gerät (localStorage) → Wiederverbinden nach Funkloch übernimmt den alten Platz. Client versucht automatisch neu zu verbinden (exponentiell bis 30 s). Heartbeat alle 5 s.
 Nachrichten (JSON):
 Client→Host: `{t:'hello', name, clientId}`, `{t:'action', action}`, `{t:'ping'}`
-Host→Client: `{t:'lobby', players:[{id,name,isBot,connected}], hostName, stack}`, `{t:'view', view}`, `{t:'events', events}`, `{t:'error', code, message}` (code wird beim Empfänger übersetzt), `{t:'kicked'}`, `{t:'pong'}`, `{t:'end', result}`
+Host→Client: `{t:'lobby', players:[{id,name,isBot,connected}], hostName, stack}`, `{t:'view', view}`, `{t:'events', events}`, `{t:'error', code, message}` (code wird beim Empfänger übersetzt), `{t:'kicked'}`, `{t:'pong'}`, `{t:'end', result, board?}` (board: `{key, code, hostName}` für die Raumliste, nur mit Online-Bestenliste, siehe js/online.js)
 Raum max. 6 Plätze (Menschen + Bots). Zusätzlich exportieren: `export function createLoopbackPair()` o. ä. NICHT nötig; aber net.js muss ohne `window.Peer` importierbar sein (Fehler erst beim Aufruf), damit Node-Tests andere Module laden können.
 
 ## storage.js

@@ -9,7 +9,7 @@
 // Keine DOM-Zugriffe; in Node testbar.
 
 /** Adresse der Datenbank. Leer = Online-Bestenlisten aus, die App verhält sich wie ohne dieses Modul. */
-export const DB_URL = '';
+export const DB_URL = 'https://farbenfieber-e5355-default-rtdb.europe-west1.firebasedatabase.app';
 
 const ROOMS_KEY = 'ff.rooms';
 const QUEUE_KEY = 'ff.roomQueue';

@@ -58,15 +58,15 @@ Der Token bleibt nur auf dem Gerät gespeichert. Beim Eintragen werden auch die 
 Die **Bestenliste** zeigt die lokalen Ergebnisse und (mit Token) die zentralen aus GitHub.
 Lokal zählt jeder Browser und die installierte App für sich, mit getrennten Listen. Abgebrochene Runden werden nicht gespeichert.
 
-## 5. Raumliste und Gesamtliste (Firebase, noch nicht eingeschaltet)
+## 5. Raumliste und Gesamtliste (Firebase)
 
-Solange `DB_URL` in `js/online.js` leer ist, bleibt alles wie in Abschnitt 4. Mit eingetragener Adresse einer
-Firebase Realtime Database (kostenloser Tarif Spark) gibt es in der Bestenliste zwei weitere Reiter:
+Die App nutzt eine Firebase Realtime Database (kostenloser Tarif Spark, Projekt `farbenfieber-e5355`). Ihre Adresse steht
+in `DB_URL` in `js/online.js`; ist sie leer, sind beide Listen aus. In der Bestenliste gibt es dafür zwei Reiter:
 - **Räume**: Ergebnisse der Räume, in denen dieses Gerät mitgespielt hat. Der Host würfelt dafür einen geheimen Schlüssel
   und schickt ihn nach jeder Runde an die Mitspieler; ohne Schlüssel ist nichts lesbar.
 - **Gesamt**: nur Ergebnisse, die der Host veröffentlicht hat (von Haus aus nichts). Zurückziehen können alle aus dem Raum.
 
-Einschalten: Datenbank anlegen, `database.rules.json` unter *Regeln* einfügen, Adresse in `DB_URL` eintragen, neue Version veröffentlichen.
+Bei Änderungen an `database.rules.json` den Text in der Firebase-Konsole unter *Regeln* ersetzen und veröffentlichen.
 Die Adresse ist kein Geheimnis, den Schutz übernehmen die Regeln. Test der Regeln: siehe `tests/online.test.mjs`.
 
 Grenzen: Es gibt keine Anmeldung. Wer die Technik kennt, könnte erfundene Ergebnisse in die Gesamtliste schreiben,

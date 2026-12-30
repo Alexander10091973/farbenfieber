@@ -78,6 +78,9 @@ test('detectLang', () => {
   assert.equal(I.detectLang('en-US'), 'en');
   assert.equal(I.detectLang('it-IT'), 'it');
   assert.equal(I.detectLang('de-AT'), 'de');
+  assert.equal(I.detectLang('ko-KR'), 'ko');
+  assert.equal(I.detectLang('zh-CN'), 'zh');
+  assert.equal(I.detectLang('zh-Hans-CN'), 'zh');
   assert.equal(I.detectLang('fr-FR'), 'de');
   assert.equal(I.detectLang(undefined), 'de');
 });

@@ -61,18 +61,18 @@ Die Adresse ist kein Geheimnis, den Schutz übernehmen die Regeln. Test der Rege
 Grenzen: Es gibt keine Anmeldung. Wer die Technik kennt, könnte erfundene Ergebnisse in die Gesamtliste schreiben,
 fremde Raumlisten aber weder lesen noch ändern.
 
-## Sprache / Language / Lingua
+## Sprache / Language / Lingua / 언어 / 语言
 
-Deutsch, English, Italiano: oben rechts auf dem Startbildschirm (**DE | EN | IT**), unter *Einstellungen → Sprache*
+Deutsch, English, Italiano, 한국어, 简体中文: oben rechts auf dem Startbildschirm (**DE | EN | IT | 한국어 | 中文**), unter *Einstellungen → Sprache*
 oder im Spiel über den Knopf neben dem Ton-Symbol. Beim ersten Start wird die Sprache des Handys genommen
-(Englisch/Italienisch, sonst Deutsch). In Online-Spielen sieht jedes Gerät alles in **seiner eigenen** Sprache,
+(Englisch, Italienisch, Koreanisch oder Chinesisch, sonst Deutsch). In Online-Spielen sieht jedes Gerät alles in **seiner eigenen** Sprache,
 auch wenn die Mitspieler eine andere eingestellt haben.
 
 **Neue Sprache hinzufügen** (alle Texte stehen in `js/i18n.js`):
 1. Den Block `const de = { ... };` kopieren, z. B. in `const fr = { ... };` umbenennen und alle Texte übersetzen
-   (`_name` = Name der Sprache, `_locale` z. B. `'fr-FR'`). Platzhalter wie `{name}`, `{count}` unverändert lassen,
+   (`_name` = Name der Sprache, `_short` = Beschriftung des Sprachknopfs, `_locale` z. B. `'fr-FR'`). Platzhalter wie `{name}`, `{count}` unverändert lassen,
    `<b>` in den Regeltexten darf bleiben.
-2. In `export const DICTS = { de, en, it };` den neuen Code eintragen, z. B. `{ de, en, it, fr }`.
+2. In `export const DICTS = { de, en, it, ko, zh };` den neuen Code eintragen, z. B. `{ de, en, it, ko, zh, fr }`.
 3. `node --test tests/*.test.mjs` ausführen: Der Test meldet fehlende Schlüssel und falsche Platzhalter.
 Fehlt ein Text trotzdem, wird automatisch der deutsche angezeigt. Danach in `sw.js` die Cache-Version erhöhen.
 

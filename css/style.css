@@ -74,19 +74,23 @@ p { margin: 0 0 10px; }
 .err { color: var(--danger); }
 .okc { color: var(--ok); }
 
+/* Koreanisch: nur an Wortgrenzen umbrechen, überlange Wörter trotzdem */
+:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }
+
 /* Sprachwahl (Start: oben rechts) */
 .wrap { position: relative; }
 .lang-pick { display: flex; align-items: center; justify-content: flex-end; gap: 2px; color: var(--muted); font-size: .85rem; }
 .lang-pick.corner { position: absolute; top: 0; right: 0; z-index: 1; }
 .lang-pick button {
   min-width: 40px; min-height: 40px; border: 0; border-radius: 10px; background: transparent;
-  color: var(--muted); font-weight: 700; font-size: .85rem; letter-spacing: .5px; cursor: pointer;
+  color: var(--muted); font-weight: 700; font-size: .85rem; letter-spacing: .5px; cursor: pointer; white-space: nowrap;
 }
 .lang-pick button.on { color: var(--text); background: var(--panel); }
 .table-head .lang-btn { font-size: .78rem; font-weight: 800; letter-spacing: .5px; }
 
 /* Logo */
 .logo { text-align: center; margin: 16px 0 20px; }
+.lang-pick.corner + .logo { margin-top: 44px; }
 .logo .swirl { width: 96px; height: 96px; margin: 0 auto 8px; display: block; }
 .logo h1 {
   font-size: 2.2rem; letter-spacing: .5px; margin: 0 auto; width: fit-content;
@@ -171,6 +175,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   font-size: .85rem; font-weight: 600; color: var(--muted); cursor: pointer; padding: 0 8px;
 }
 .seg button.on { background: var(--panel2); color: var(--text); }
+.seg-lang { flex-wrap: wrap; }
+.seg-lang button { flex: 1 0 30%; white-space: nowrap; }
 .tabs { margin-bottom: 12px; }
 .tabs button { min-height: 44px; font-size: .95rem; }
 

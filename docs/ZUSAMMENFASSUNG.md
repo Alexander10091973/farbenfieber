@@ -1,6 +1,6 @@
 # Farbenfieber: Zusammenfassung
 
-Stand: Version 1.11, 24.12.2026
+Stand: Version 1.12, 30.12.2026
 
 Farbenfieber ist ein buntes Kartenablegespiel für 2 bis 6 Plätze. Es läuft im Browser, als Web-App auf iPhone und Android
 und als Android-App (APK), ohne App Store und ohne Anmeldung.
@@ -14,7 +14,7 @@ und als Android-App (APK), ohne App Store und ohne Anmeldung.
 - **Zusammen an einem Gerät:** 2 bis 6 Personen reihum, auf Wunsch mit Bots. Die Karten bleiben verdeckt, bis die nächste Person sie aufdeckt.
 - **Online:** Raum eröffnen, Code oder Link verschicken, gemeinsam spielen. Freie Plätze können Bots füllen.
 - **Zusatzregel:** +2 und +4 stapeln, vor dem Spiel einschaltbar.
-- **Sprachen:** Deutsch, Englisch, Italienisch. Jedes Gerät zeigt seine eigene Sprache.
+- **Sprachen:** Deutsch, Englisch, Italienisch, Koreanisch, Chinesisch (vereinfacht). Jedes Gerät zeigt seine eigene Sprache.
 - **Bestenliste:** Lokal, Räume und Gesamt (siehe unten).
 
 ## Wie die Bestenlisten funktionieren
@@ -53,6 +53,7 @@ einer Woche ohne Nutzung pausiert werden.
 | 1.9 | Bestenliste: bisherige Spiele nachladen, klarere Hinweise |
 | 1.10 | Raumliste und Gesamtliste mit eigener Datenbank |
 | 1.11 | GitHub-Token und GitHub-Liste entfernt, Bestenlisten in den Spielregeln erklärt, diese Zusammenfassung |
+| 1.12 | Koreanisch und Chinesisch (vereinfacht) |
 
 (1.4 wurde nicht veröffentlicht.) Runden aus der früheren GitHub-Liste wurden nicht in die Datenbank übernommen. Was auf einem
 Gerät gespielt wurde, steht dort weiter unter „Lokal“.
@@ -65,7 +66,7 @@ Gerät gespielt wurde, steht dort weiter unter „Lokal“.
 | `js/net.js` | direkte Verbindung zwischen den Handys (PeerJS/WebRTC) |
 | `js/online.js`, `database.rules.json` | Raum- und Gesamtliste, Zugriffsregeln der Datenbank |
 | `js/storage.js` | Einstellungen und lokale Ergebnisse |
-| `js/ui.js`, `js/app.js`, `js/i18n.js` | Bildschirme, Ablauf, Texte in drei Sprachen |
+| `js/ui.js`, `js/app.js`, `js/i18n.js` | Bildschirme, Ablauf, Texte in fünf Sprachen |
 | `android/` | Hülle und Bauskript für die Android-App |
 | `tests/` | automatische Tests |
 

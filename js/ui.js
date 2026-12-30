@@ -1,6 +1,6 @@
 // Farbenfieber – Oberfläche (reines Rendering, keine Spiellogik)
 // Ereignisse werden per data-act="..." an app.js delegiert. Alle Texte über i18n.js (t()).
-import { t, tn, cardName, colorName, levelName, logText, errText, getLang, locale, LANGS, langName } from './i18n.js';
+import { t, tn, cardName, colorName, levelName, logText, errText, getLang, locale, LANGS, langName, langShort } from './i18n.js';
 import { VERSION, platform } from './version.js';
 import { APK_URL } from './install.js';
 
@@ -61,11 +61,11 @@ export function cardBack(extra = '') { return cardHTML(null, extra); }
 
 export function cardLabel(card) { return card ? cardName(card) : t('card.generic'); }
 
-// Sprachwahl: kleine Knöpfe „DE | EN | IT“
+// Sprachwahl: kleine Knöpfe „DE | EN | IT | 한국어 | 中文“
 export function langPicker(extra = '') {
   const cur = getLang();
   return `<div class="lang-pick ${extra}" role="group" aria-label="${esc(t('settings.language'))}">${LANGS.map((l) =>
-    `<button class="${l === cur ? 'on' : ''}" data-act="set-lang" data-lang="${l}" lang="${l}" aria-pressed="${l === cur}" aria-label="${esc(langName(l))}">${l.toUpperCase()}</button>`).join('<span aria-hidden="true">|</span>')}</div>`;
+    `<button class="${l === cur ? 'on' : ''}" data-act="set-lang" data-lang="${l}" lang="${l}" aria-pressed="${l === cur}" aria-label="${esc(langName(l))}">${langShort(l)}</button>`).join('<span aria-hidden="true">|</span>')}</div>`;
 }
 
 // ---------- Grundgerüst ----------
@@ -348,7 +348,7 @@ export function tableScreen(view, opts = {}) {
     <div class="table-head">
       <button class="iconbtn" data-act="table-menu" aria-label="${esc(t('table.menu'))}">☰</button>
       <div class="info">${esc(opts.title || '')}</div>
-      <button class="iconbtn lang-btn" data-act="cycle-lang" aria-label="${esc(t('settings.language'))}">${getLang().toUpperCase()}</button>
+      <button class="iconbtn lang-btn" data-act="cycle-lang" aria-label="${esc(t('settings.language'))}">${langShort(getLang())}</button>
       <button class="iconbtn" data-act="toggle-sound" aria-label="${esc(t('table.sound'))}">${opts.sound ? '🔊' : '🔇'}</button>
     </div>
     <div class="opponents">${oppHTML}</div>
@@ -460,7 +460,7 @@ export function settingsScreen({ s }) {
     ${topbar(t('start.settings'))}
     <div class="panel">
       <h3>${esc(t('settings.language'))}</h3>
-      <div class="seg">${LANGS.map((l) =>
+      <div class="seg seg-lang">${LANGS.map((l) =>
         `<button class="${l === cur ? 'on' : ''}" data-act="set-lang" data-lang="${l}" lang="${l}">${esc(langName(l))}</button>`).join('')}</div>
     </div>
     <div class="panel">

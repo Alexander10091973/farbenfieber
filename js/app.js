@@ -1049,7 +1049,7 @@ document.addEventListener('input', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Enter') return;
+  if (e.key !== 'Enter' || e.isComposing) return;   // Enter bestätigt bei Koreanisch/Chinesisch erst die Eingabe
   if (e.target.id === 'in-code' || (screen === 'join' && e.target.id === 'in-name')) { e.preventDefault(); doJoin(); }
 });
 
